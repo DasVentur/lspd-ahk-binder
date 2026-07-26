@@ -105,6 +105,7 @@ ResolveTriggerKey(rawKey) {
 }
 
 ApplyKeyGroups(binds)
+SetTimer(OpenBindEditor, -1)
 
 RegisterActionHandler(b) {
     return (*) => RunActionBind(b)
@@ -647,6 +648,7 @@ CloseSetMenu() {
     global setMenuState
     OnMessage(0x0006, SetMenuDeactivate, 0)
     setMenuState["enabled"] := []
+    setMenuState["grp"] := 0
     if IsObject(setMenuState["gui"]) {
         try setMenuState["gui"].Destroy()
         setMenuState["gui"] := 0
@@ -667,8 +669,14 @@ SetMenuDeactivate(wParam, lParam, msg, hwnd) {
 OpenSetMenu(grp) {
     global setMenuState
 
+    if (setMenuState.Has("grp") && setMenuState["grp"] == grp && IsObject(setMenuState["gui"])) {
+        CloseSetMenu()
+        return
+    }
+
     ; Закриваємо попереднє меню, якщо відкрите
     CloseSetMenu()
+    setMenuState["grp"] := grp
 
     ; Фільтруємо лише увімкнені бінди (максимум 10)
     enabled := []
