@@ -108,6 +108,22 @@ ResolveTriggerKey(rawKey) {
 ApplyKeyGroups(binds)
 SetTimer(OpenBindEditor, -1)
 
+; --- Захист від "тухнення" біндера ---
+; Windows мовчки знімає клавіатурний/мишачий хук, якщо програма не встигла
+; вчасно відповісти (буває, коли гра вантажить процесор на 100%). Після цього
+; бінди перестають реагувати, а перереєстрація хоткеїв не допомагає.
+; Тому: підвищений пріоритет + регулярне перевстановлення хуків.
+try ProcessSetPriority("AboveNormal")
+SetTimer(RefreshHooks, 10000)
+
+RefreshHooks(*) {
+    global bindBusy
+    if bindBusy   ; не чіпаємо хук посеред виконання бінда
+        return
+    try InstallKeybdHook(true, true)
+    try InstallMouseHook(true, true)
+}
+
 RegisterActionHandler(b) {
     return (*) => RunActionBind(b)
 }
@@ -201,6 +217,7 @@ ReloadBinds(*) {
     newBinds := ParseBinds(BindsFile)
     ApplyBinds(newBinds)
     PruneOrphanedCache(newBinds)
+    RefreshHooks()
 
     if IsSet(editorGuiCtx) && IsObject(editorGuiCtx) {
         try {
