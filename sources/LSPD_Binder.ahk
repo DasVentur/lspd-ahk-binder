@@ -12,6 +12,7 @@
 ;   lib\bodycam.ahk      — нагадування про боді-камеру (Quant RP)
 ;   lib\quotes.ahk       — «ялинки» на правий Alt + Б / Ю
 ;   lib\hr_reports.ahk   — меню кадрових звітів у Discord, вкладка "Кадрові звіти"
+;   lib\recruitment.ahk  — режим "Набір": розклад хвиль, плашка, /d і /gov, скріни
 ;   lib\editor.ahk       — вкладка "Бінди" (редактор біндів)
 ;   lib\main_window.ahk  — головне вікно з вкладками, "Профіль", "Загальне"
 ;   lib\help.ahk         — вікно довідки
@@ -42,6 +43,7 @@ SetWorkingDir A_ScriptDir
 #Include lib\bodycam.ahk
 #Include lib\quotes.ahk
 #Include lib\hr_reports.ahk
+#Include lib\recruitment.ahk
 #Include lib\editor.ahk
 #Include lib\main_window.ahk
 #Include lib\help.ahk
@@ -82,6 +84,8 @@ ApplyKeyGroups(binds)
 InitShiftWatch()
 ApplyQuotes()
 ApplyHrReports()
+ApplyRecruitHotkeys()
+RestoreRecruitState()
 
 if CfgBool("General.open_on_start")
     SetTimer(OpenMainWindow, -1)

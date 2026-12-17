@@ -8,6 +8,8 @@
 ;   "resize"   — (необов'язково) функція (w, h) для зміни розміру вікна
 ;   "refresh"  — (необов'язково) функція, що перечитує значення з Settings
 ;
+;   "onShow"   — (необов'язково) функція, що викликається після показу вкладки
+;
 ; ЯК ДОДАТИ ВКЛАДКУ: допиши її в MAIN_PAGES і зроби функцію BuildXxxPage(g),
 ; яка додає контроли нижче y=110 і повертає такий Map.
 
@@ -20,6 +22,7 @@ MAIN_PAGES := [
     { id: "binds",   label: "⚡ Бінди",    build: BuildBindsPage },
     { id: "profile", label: "👤 Профіль",  build: BuildProfilePage },
     { id: "hr",      label: "📝 Кадрові звіти", build: BuildHrReportsPage },
+    { id: "recruit", label: "📢 Набір",    build: BuildRecruitPage },
     { id: "general", label: "⚙️ Загальне", build: BuildGeneralPage }
 ]
 
@@ -54,7 +57,7 @@ OpenMainWindow(page := "") {
     ; --- вкладки ---
     x := 16
     for p in MAIN_PAGES {
-        bw := (StrLen(p.label) > 12) ? 160 : 130
+        bw := (StrLen(p.label) > 12) ? 150 : 120
         st["nav"][p.id] := AddBtn(g, "x" x " y68 w" bw " h30", p.label, MakeNavHandler(p.id))
         x += bw + 6
     }
@@ -89,6 +92,8 @@ ShowMainPage(id) {
         SetHoverBtnBg(b, (pid = id) ? "1A3A6A" : "333333")
     st["page"] := id
     st["subtitle"].Value := st["pages"][id]["subtitle"]
+    if st["pages"][id].Has("onShow")      ; вкладка може показати/сховати свої контроли
+        st["pages"][id]["onShow"]()
     DllCall("InvalidateRect", "Ptr", st["gui"].Hwnd, "Ptr", 0, "Int", 1)
 }
 

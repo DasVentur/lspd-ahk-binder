@@ -130,6 +130,13 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y500 w680", "У Discord: Ctrl + `; (Ctrl + Ж) → меню твоїх шаблонів → цифра. Шаблонів скільки завгодно (прийняття, підвищення,`nзвільнення, догани...), у меню — перші 10. Змінні: {cursor} — курсор, {sign} — підпис, {link} — скопійоване посилання.`nРедагуються у вкладці «Кадрові звіти» (файл config\reports.txt). «Ялинки»: права Alt + Б → «, права Alt + Ю → »."))
 
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y560 w680 h1 0x10"))
+
+    helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y570", "📢  Набір через державну хвилю"))
+    helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y590 w680", "Вкладка «Набір»: обери набір зі списку (за часом перевірки хвилі, на 4 год уперед) → «Почати набір». Хвиль завжди 3.`nПоверх гри — плашка з відліком. F9 — виконати етап, Shift+F9 — пропустити, Ctrl+F9 двічі — стоп. Тексти в чат — до 170 символів.`nПісля кожного /gov — скрін у папку «Набори». Тексти етапів — config\recruitment.txt."))
+
     ; ================= НАВІГАЦІЯ =================
     helpGui.SetFont("s9 Bold cAFAFAF", "Segoe UI")
     btnClose := helpGui.Add("Text", "x20 y540 w120 h30 vHelpBtnClose Background333333 Center +0x200 Border", "❌ Закрити")
@@ -174,5 +181,5 @@ OpenHelpWindow(*) {
         try thisGui["HelpBtnNext"].Move(width - 140, height - 50)
     }
 
-    helpGui.Show("w720 h660")
+    helpGui.Show("w720 h740")
 }

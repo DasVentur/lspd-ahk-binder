@@ -366,6 +366,7 @@ ReloadBinds(*) {
     SyncShiftWatchFromSettings()
     ApplyQuotes()
     ApplyHrReports()
+    ApplyRecruitHotkeys()
 
     newBinds := ParseBinds(BindsFile)
     ApplyBinds(newBinds)
@@ -421,13 +422,32 @@ RunActionBind(b) {
     }
 
     lastUsed[key] := now
+    RunStepList(b.steps)
+}
+
+; Виконує список кроків (KEY / TEXT / WAIT ...). Спільне для біндів і
+; режиму "Набір". expand — функція підстановки змінних у TEXT/CLIPBOARD;
+; extra — (необов'язково) обробник додаткових кроків (напр. SCREENSHOT),
+; повертає false, щоб перервати виконання.
+; Крок CLIPBOARD "текст" лишає цей текст у буфері після завершення
+; (замість повернення старого вмісту буфера).
+; Повертає true, якщо всі кроки виконано (не перервано Esc).
+RunStepList(steps, expand := ExpandVars, extra := 0) {
+    global bindBusy, stopBind
+    if bindBusy {
+        ToolTip("Зачекай - виконується інший бінд...")
+        SetTimer(() => ToolTip(), -800)
+        return false
+    }
     bindBusy := true
     stopBind := false
     oldClip := ClipboardAll()
     needRestore := false
+    keepClip := ""
+    completed := false
 
     try {
-        for step in b.steps {
+        for step in steps {
             if stopBind
                 break
             if (step.action = "key") {
@@ -435,7 +455,7 @@ RunActionBind(b) {
                 if !SafeSleep(30)
                     break
             } else if (step.action = "text") {
-                A_Clipboard := ExpandVars(step.value)
+                A_Clipboard := expand(step.value)
                 if ClipWait(1) {
                     Send("^v")
                     needRestore := true
@@ -445,13 +465,22 @@ RunActionBind(b) {
             } else if (step.action = "wait") {
                 if !SafeSleep(step.value)
                     break
+            } else if (step.action = "clipboard") {
+                keepClip := expand(step.value)
+            } else if extra {
+                if !extra(step)
+                    break
             }
         }
+        completed := !stopBind
     } finally {
-        if needRestore
+        if (keepClip != "")
+            A_Clipboard := keepClip
+        else if needRestore
             A_Clipboard := oldClip
         bindBusy := false
     }
+    return completed
 }
 
 ; ---------------------------------------------------------------------
