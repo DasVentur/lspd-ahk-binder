@@ -185,8 +185,8 @@ AddKeyPicker(g, opts, current, onSet) {
     ; рахуємо затиснуті самі.
     KeyDown(ih, vk, sc) {
         got := st["got"]
-        if (mod := KeyPickerMod(vk)) {
-            got["held"][mod] := true                     ; самі модифікатори — чекаємо далі
+        if (modName := KeyPickerMod(vk)) {
+            got["held"][modName] := true                     ; самі модифікатори — чекаємо далі
             return
         }
         m := ""
@@ -197,8 +197,8 @@ AddKeyPicker(g, opts, current, onSet) {
     }
 
     KeyUp(ih, vk, sc) {
-        if (mod := KeyPickerMod(vk)) && st["got"]["held"].Has(mod)
-            st["got"]["held"].Delete(mod)
+        if (modName := KeyPickerMod(vk)) && st["got"]["held"].Has(modName)
+            st["got"]["held"].Delete(modName)
     }
 
     return Map("btn", b, "set", (k) => (st["key"] := k, b.Value := KeyPickerLabel(k)))
