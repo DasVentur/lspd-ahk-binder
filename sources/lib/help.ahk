@@ -43,7 +43,7 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page1Ctrls.Push(helpGui.Add("Text", "x20 y228 w340", "Формат запису в binds.txt:"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Courier New")
-    page1Ctrls.Push(helpGui.Add("Text", "x20 y244 w340", "[клавіша] Назва (опц.)`n(кд_мс)            `; кд за замовч. 1000 мс`nKEY назва_клавіші  `; скрипт тисне клавішу`nTEXT " Chr(34) "текст" Chr(34) "      `; вставляє текст`nWAIT мілісекунди   `; пауза між кроками"))
+    page1Ctrls.Push(helpGui.Add("Text", "x20 y244 w340", "[клавіша] Назва (опц.)`n(кд_мс)            `; кд за замовч. 1000 мс`nKEY назва_клавіші  `; скрипт тисне клавішу`nTEXT " Chr(34) "текст" Chr(34) "      `; вставляє текст`nWAIT мілісекунди   `; пауза між кроками`nTIMER 5:00 " Chr(34) "Назва" Chr(34) "  `; таймер на екрані"))
 
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page1Ctrls.Push(helpGui.Add("Text", "x380 y228 w320", "Приклад (складний):"))
@@ -112,7 +112,7 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y250", "👤  Профіль і змінні в біндах"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y270 w680", "У TEXT-кроках можна писати змінні — біндер підставляє їх у момент натискання:`n{name} — ім'я персонажа, {badge} — жетон, {dept} — відділ, {rank} — посада, {discord} — Discord ID,`n{date} — сьогоднішня дата (дд.мм.рррр), {time} — поточний час (гг:хх).`nЗначення задаються у вкладці «Профіль». Змінив там — змінилось у всіх біндах."))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y270 w680", "У TEXT-кроках можна писати змінні — біндер підставляє їх у момент натискання:`n{name} — ім'я персонажа, {badge} — жетон, {dept} — відділ, {rank} — посада, {discord} — Discord ID,`n{date} — дата (дд.мм.рррр), {time} — час (гг:хх), {timesec} — з секундами, {datetime} — дата й час, {weekday} — день тижня.`nЗначення задаються у вкладці «Профіль». Змінив там — змінилось у всіх біндах."))
     helpGui.SetFont("s9 Norm cAFAFAF", "Courier New")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y350 w680", "TEXT " Chr(34) "/do Жетон: [LSPD | {dept} | {name} | {badge}]." Chr(34)))
 

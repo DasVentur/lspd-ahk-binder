@@ -156,6 +156,8 @@ ParseBinds(path) {
                 steps.Push({ action: "text", value: mTxt[1] })
             else if RegExMatch(stepLine, "i)^WAIT\s+(\d+)$", &mWait)
                 steps.Push({ action: "wait", value: Integer(mWait[1]) })
+            else if RegExMatch(stepLine, 'i)^TIMER\s+(\d+(?::\d{1,2}){0,2})\s*(?:"(.*)")?$', &mTmr)
+                steps.Push({ action: "timer", value: mTmr[1], name: mTmr[2] })
             i++
         }
         result.Push({ type: "action", key: key, name: name, enabled: enabled, cooldown: cooldown, steps: steps })
@@ -180,6 +182,8 @@ SerializeBinds(list) {
                     out .= "TEXT `"" s.value "`"`n"
                 else if (s.action = "wait")
                     out .= "WAIT " s.value "`n"
+                else if (s.action = "timer")
+                    out .= "TIMER " s.value (s.name != "" ? " `"" s.name "`"" : "") "`n"
             }
         } else {
             out .= "IMG `"" b.url "`"`n"
@@ -365,6 +369,7 @@ ReloadBinds(*) {
     LoadSettings()
     SyncShiftWatchFromSettings()
     SyncArmorFromSettings()
+    ApplyTimerHotkey()
     ApplyQuotes()
     ApplyHrReports()
     ApplyRecruitHotkeys()
@@ -468,6 +473,8 @@ RunStepList(steps, expand := ExpandVars, extra := 0) {
                     break
             } else if (step.action = "clipboard") {
                 keepClip := expand(step.value)
+            } else if (step.action = "timer") {
+                StartTimer(ParseTimerDuration(step.value), ExpandVars(step.name))
             } else if extra {
                 if !extra(step)
                     break

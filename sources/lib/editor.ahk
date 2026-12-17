@@ -115,6 +115,8 @@ EditorRefreshList(ctx) {
                     desc .= "[" s.value "] "
                 else if (s.action = "wait")
                     desc .= "WAIT(" s.value "ms) "
+                else if (s.action = "timer")
+                    desc .= "⏱ " s.value " " s.name " | "
             }
             desc := RTrim(desc, " |")
             lv.Add(b.enabled ? "Check" : "", b.key, name, "Дія", desc)
@@ -149,6 +151,8 @@ EditorParseSteps(rawText, &outCooldown, &outSteps) {
             outSteps.Push({ action: "text", value: m[1] })
         else if RegExMatch(t, "i)^WAIT\s+(\d+)$", &m)
             outSteps.Push({ action: "wait", value: Integer(m[1]) })
+        else if RegExMatch(t, 'i)^TIMER\s+(\d+(?::\d{1,2}){0,2})\s*(?:"(.*)")?$', &m)
+            outSteps.Push({ action: "timer", value: m[1], name: m[2] })
     }
 }
 
@@ -163,6 +167,8 @@ EditorStepsToText(b) {
             t .= "TEXT `"" s.value "`"`n"
         else if (s.action = "wait")
             t .= "WAIT " s.value "`n"
+        else if (s.action = "timer")
+            t .= "TIMER " s.value (s.name != "" ? " `"" s.name "`"" : "") "`n"
     }
     return t
 }
@@ -385,7 +391,7 @@ EditorDragDrop(ctx, ctrl, lParam) {
 ; ---------------------------------------------------------------------
 ;                ДІАЛОГИ "ДОДАТИ" / "РЕДАГУВАТИ" БІНД
 ; ---------------------------------------------------------------------
-STEPS_HINT := "Кроки (KEY, підтримує Ctrl+V / TEXT `"...`" / WAIT мс / (кд_мс)). У TEXT працюють {name} {badge} {dept} {rank} {date}:"
+STEPS_HINT := "Кроки: KEY Ctrl+V / TEXT `"...`" / WAIT мс / TIMER 5:00 `"Назва`" (таймер на екрані) / (кд_мс).`nУ TEXT: {name} {badge} {dept} {rank} {discord} {date} {time} {timesec} {datetime} {weekday}:"
 
 EditorEditActionOk(ctx, bindIdx, win, nameEdit, keyEdit, nativeCb, stepsBox, *) {
     newKey := (nativeCb.Value ? "~" : "") Trim(keyEdit.Value)

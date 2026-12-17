@@ -42,6 +42,7 @@ SetWorkingDir A_ScriptDir
 #Include lib\binds.ahk
 #Include lib\bodycam.ahk
 #Include lib\armor.ahk
+#Include lib\timers.ahk
 #Include lib\quotes.ahk
 #Include lib\hr_reports.ahk
 #Include lib\recruitment.ahk
@@ -71,6 +72,7 @@ A_TrayMenu.Add("Довідка", OpenHelpWindow)
 A_TrayMenu.Add("Перезавантажити бінди та налаштування", ReloadBinds)
 A_TrayMenu.Add(BODYCAM_TRAY, ToggleShiftWatch)
 A_TrayMenu.Add(ARMOR_TRAY, ToggleArmorWatch)
+A_TrayMenu.Add(TIMERS_TRAY, ResetAllTimers)
 A_TrayMenu.Add("Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"'))
 A_TrayMenu.Add()
 A_TrayMenu.Add("❌ Закрити біндер", (*) => ExitApp())
@@ -85,6 +87,7 @@ OnMessage(0x2A3, _BtnMouseLeave)  ; WM_MOUSELEAVE
 ApplyKeyGroups(binds)
 InitShiftWatch()
 InitArmorWatch()
+ApplyTimerHotkey()
 ApplyQuotes()
 ApplyHrReports()
 ApplyRecruitHotkeys()

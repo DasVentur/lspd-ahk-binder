@@ -51,6 +51,12 @@ SETTINGS_SCHEMA := [
         { key: "armor_watch",      def: "1", note: "Рамка навколо рядка бронежилета (над мінімапою), коли він нижче armor_min. Без звуку, 1920x1080" },
         { key: "armor_min",        def: "80", note: "Поріг бронежилета (1–100): нижче цього значення рядок підсвічується. Також змінюється у вкладці " Chr(34) "Загальне" Chr(34) },
         { key: "armor_hotkey",     def: "", note: "Клавіша, щоб у грі вмикати/вимикати підсвічування броніка (формат binds.txt: F10, Ctrl+B...). Порожньо = немає" },
+        { key: "timer_hotkey",     def: "F11", note: "Клавіша таймерів (крок TIMER 5:00 " Chr(34) "Назва" Chr(34) " у біндах): таймер дійшов до нуля — прибрати його;`n"
+                                               . "інакше — меню, де видно скільки лишилось і можна прибрати будь-який. Перехоплюється лише`n"
+                                               . "коли є хоч один таймер. Формат binds.txt, порожньо = немає" },
+        { key: "timer_sound",      def: "0", note: "1 = пискнути, коли таймер дійшов до нуля" },
+        { key: "timer_x",          def: "", note: "Позиція стовпчика таймерів у пікселях (порожньо = праворуч, під плашкою набору)" },
+        { key: "timer_y",          def: "", note: "" },
         { key: "open_on_start",    def: "1", note: "Відкривати вікно біндера одразу після запуску" },
         { key: "quotes",           def: "1", note: "«Ялинки»: права Alt + Б (кома) → «,  права Alt + Ю (крапка) → ». Працює в усіх програмах" }
       ] },
@@ -187,6 +193,14 @@ ExpandVars(text) {
         text := StrReplace(text, "{date}", FormatTime(, "dd.MM.yyyy"))
     if InStr(text, "{time}")
         text := StrReplace(text, "{time}", FormatTime(, "HH:mm"))
+    if InStr(text, "{timesec}")
+        text := StrReplace(text, "{timesec}", FormatTime(, "HH:mm:ss"))
+    if InStr(text, "{datetime}")
+        text := StrReplace(text, "{datetime}", FormatTime(, "dd.MM.yyyy HH:mm"))
+    if InStr(text, "{weekday}") {
+        static days := ["неділя", "понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота"]
+        text := StrReplace(text, "{weekday}", days[A_WDay])
+    }
     return text
 }
 

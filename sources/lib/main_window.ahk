@@ -255,25 +255,30 @@ BuildGeneralPage(g) {
     g.SetFont("s10 cAFAFAF", "Segoe UI")
     mainWin["checks"]["armor"] := rowArmor["cb"]
 
-    rowOpen := AddCheckRow(g, 16, 296, 600, "Відкривати це вікно одразу після запуску біндера"
+    lblTimerKey := g.Add("Text", "x16 y300 w660", "⏱ Таймери з біндів (крок TIMER): клавіша — прибрати таймер, що дійшов до нуля, або меню таймерів")
+    pickTimer := AddKeyPicker(g, "x686 y296 w148 h26", Trim(Cfg("General.timer_hotkey"))
+        , (k) => (SetCfg("General.timer_hotkey", k), ApplyTimerHotkey()))
+    ctrls.Push(lblTimerKey, pickTimer["btn"])
+
+    rowOpen := AddCheckRow(g, 16, 334, 600, "Відкривати це вікно одразу після запуску біндера"
         , CfgBool("General.open_on_start"), (v) => SetCfg("General.open_on_start", v))
     ctrls.Push(rowOpen["cb"], rowOpen["lbl"])
     mainWin["checks"]["open_on_start"] := rowOpen["cb"]
 
-    ctrls.Push(g.Add("Text", "x16 y334 w818 h1 0x10"))
+    ctrls.Push(g.Add("Text", "x16 y368 w818 h1 0x10"))
 
     g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y348 w600", "Файли налаштувань"))
+    ctrls.Push(g.Add("Text", "x16 y382 w600", "Файли налаштувань"))
     g.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y370 w818",
+    ctrls.Push(g.Add("Text", "x16 y404 w818",
         "Усе зберігається в папці config поруч із біндером: binds.txt — бінди, settings.ini — профіль і опції`n"
         . "(з коментарями до кожного рядка), reports.txt — шаблони звітів. Після ручної правки натисни «Перечитати файли»."))
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
-    ctrls.Push(AddBtn(g, "x16 y414 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
-    ctrls.Push(AddBtn(g, "x216 y414 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
-    ctrls.Push(AddBtn(g, "x416 y414 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
-    ctrls.Push(AddBtn(g, "x616 y414 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
+    ctrls.Push(AddBtn(g, "x16 y448 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
+    ctrls.Push(AddBtn(g, "x216 y448 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
+    ctrls.Push(AddBtn(g, "x416 y448 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
+    ctrls.Push(AddBtn(g, "x616 y448 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
 
     Refresh() {
         rowBody["cb"].Value := CfgBool("General.bodycam_reminder")
@@ -284,6 +289,7 @@ BuildGeneralPage(g) {
             eArmorMin.Value := ArmorThreshold()
         lblArmorHint.Value := "(1–100)"
         pickArmor["set"](Trim(Cfg("General.armor_hotkey")))
+        pickTimer["set"](Trim(Cfg("General.timer_hotkey")))
     }
 
     ; Поріг зберігається одразу; порожнє чи 0/понад 100 — не зберігаємо, лише підказка.
