@@ -10,6 +10,8 @@
 ;   lib\binds.ahk        — binds.txt, гарячі клавіші, виконання біндів, меню вибору
 ;   lib\images.ahk       — бінди-картинки (завантаження, кеш, показ поверх гри)
 ;   lib\bodycam.ahk      — нагадування про боді-камеру (Quant RP)
+;   lib\quotes.ahk       — «ялинки» на правий Alt + Б / Ю
+;   lib\hr_reports.ahk   — меню кадрових звітів у Discord, вкладка "Кадрові звіти"
 ;   lib\editor.ahk       — вкладка "Бінди" (редактор біндів)
 ;   lib\main_window.ahk  — головне вікно з вкладками, "Профіль", "Загальне"
 ;   lib\help.ahk         — вікно довідки
@@ -38,6 +40,8 @@ SetWorkingDir A_ScriptDir
 #Include lib\images.ahk
 #Include lib\binds.ahk
 #Include lib\bodycam.ahk
+#Include lib\quotes.ahk
+#Include lib\hr_reports.ahk
 #Include lib\editor.ahk
 #Include lib\main_window.ahk
 #Include lib\help.ahk
@@ -76,6 +80,8 @@ OnMessage(0x2A3, _BtnMouseLeave)  ; WM_MOUSELEAVE
 
 ApplyKeyGroups(binds)
 InitShiftWatch()
+ApplyQuotes()
+ApplyHrReports()
 
 if CfgBool("General.open_on_start")
     SetTimer(OpenMainWindow, -1)

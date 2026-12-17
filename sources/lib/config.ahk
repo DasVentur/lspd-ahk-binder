@@ -48,7 +48,23 @@ SETTINGS_SCHEMA := [
       intro: [ "1 = увімкнено, 0 = вимкнено." ],
       keys: [
         { key: "bodycam_reminder", def: "1", note: "Блимаючий напис " Chr(34) "ВДЯГНИ БОДІ-КАМЕРУ" Chr(34) " на початку робочої зміни (Quant RP, 1920x1080)" },
-        { key: "open_on_start",    def: "1", note: "Відкривати вікно біндера одразу після запуску" }
+        { key: "open_on_start",    def: "1", note: "Відкривати вікно біндера одразу після запуску" },
+        { key: "quotes",           def: "1", note: "«Ялинки»: права Alt + Б (кома) → «,  права Alt + Ю (крапка) → ». Працює в усіх програмах" }
+      ] },
+    { section: "HrReports",
+      title: "ЗВІТИ ДЛЯ DISCORD — меню шаблонів",
+      intro: [
+        "У Discord натискаєш гарячу клавішу → меню твоїх шаблонів → цифра (1..9, 0 — десятий).",
+        "Самі шаблони (назва + текст) лежать окремо — у config\reports.txt, там же опис змінних.",
+        "Редагувати зручніше у вкладці " Chr(34) "Кадрові звіти" Chr(34) "."
+      ],
+      keys: [
+        { key: "enabled", def: "1", note: "1 = меню працює, 0 = вимкнено" },
+        { key: "hotkey",  def: "Ctrl+SC027", note: "Клавіша меню. SC027 — клавіша " Chr(34) ";" Chr(34) " (на укр. розкладці " Chr(34) "Ж" Chr(34) "), працює на будь-якій розкладці.`n"
+                                             . "Формат як у binds.txt: Ctrl+F1, Alt+Q, Ctrl+Shift+R..." },
+        { key: "app",     def: "Discord.exe", note: "Меню відкривається лише коли активна ця програма (порожньо = у будь-якій)" },
+        { key: "sign",    def: "<@{discord}> | {name} | {badge}", note: "Підпис — підставляється в шаблони замість {sign}. <@ID> у Discord стає згадкою тебе.`n"
+                                                                   . "Можна писати змінні профілю: {discord} {name} {badge} {dept} {rank}" }
       ] }
 ]
 
@@ -172,7 +188,8 @@ BuildSettingsIni() {
     return t
 }
 
-BuildSettingsSection(sec) {
+; values — (необов'язково) Map "ключ" → значення; інакше значення за замовчуванням.
+BuildSettingsSection(sec, values := 0) {
     t := "`n; ---------------------------------------------------------------------`n"
     t .= "; " sec.title "`n"
     for line in sec.intro
@@ -180,11 +197,64 @@ BuildSettingsSection(sec) {
     t .= "; ---------------------------------------------------------------------`n"
     t .= "[" sec.section "]`n"
     for k in sec.keys {
-        for line in StrSplit(k.note, "`n")
-            t .= "; " line "`n"
-        t .= k.key "=" k.def "`n"
+        if (k.note != "")
+            for line in StrSplit(k.note, "`n")
+                t .= "; " line "`n"
+        t .= k.key "=" ((values && values.Has(k.key)) ? values[k.key] : k.def) "`n"
     }
     return t
+}
+
+; Переписує секцію settings.ini начисто за SETTINGS_SCHEMA (з актуальними
+; коментарями), зберігаючи поточні значення. Потрібно, коли нова версія
+; прибрала чи перейменувала ключі — щоб у файлі не лишалось застарілих
+; рядків і коментарів до них.
+RewriteSettingsSection(name) {
+    sec := 0
+    for s in SETTINGS_SCHEMA
+        if (s.section = name)
+            sec := s
+    if !sec || !FileExist(SettingsFile)
+        return
+    values := Map()
+    for k in sec.keys
+        try values[k.key] := IniRead(SettingsFile, name, k.key)
+
+    lines := StrSplit(StrReplace(FileRead(SettingsFile, "UTF-16"), "`r`n", "`n"), "`n")
+    start := 0
+    for i, l in lines
+        if (Trim(l) = "[" name "]") {
+            start := i
+            break
+        }
+    if !start
+        return
+    ; кінець секції — наступна [секція] (без її шапки-коментаря) або кінець файлу
+    stop := lines.Length + 1
+    Loop lines.Length - start
+        if RegExMatch(lines[start + A_Index], "^\s*\[") {
+            stop := start + A_Index
+            while (stop - 1 > start) && RegExMatch(lines[stop - 1], "^\s*(;|$)")
+                stop--
+            break
+        }
+    ; початок — разом із шапкою-коментарем над [секцією]
+    while (start > 1) && RegExMatch(lines[start - 1], "^\s*;")
+        start--
+
+    out := ""
+    for i, l in lines
+        if (i < start)
+            out .= l "`n"
+    out := RTrim(out, "`n") "`n" BuildSettingsSection(sec, values)
+    for i, l in lines
+        if (i >= stop)
+            out .= l "`n"
+    out := RTrim(out, "`n") "`n"
+    try {
+        FileDelete(SettingsFile)
+        FileAppend(StrReplace(out, "`n", "`r`n"), SettingsFile, "UTF-16")
+    }
 }
 
 ; Нова версія біндера могла додати налаштування, яких ще немає у файлі

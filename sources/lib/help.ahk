@@ -123,6 +123,13 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y410 w680", "Профіль і опції лежать у config\settings.ini — біля кожного рядка є коментар, що він означає.`nФайл можна правити Блокнотом; після цього: вкладка «Загальне» → «Перечитати файли».`nЯкщо файл видалити, біндер створить новий зі значеннями за замовчуванням."))
 
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y470 w680 h1 0x10"))
+
+    helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y480", "📝  Кадрові звіти та «ялинки»"))
+    helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y500 w680", "У Discord: Ctrl + `; (Ctrl + Ж) → меню твоїх шаблонів → цифра. Шаблонів скільки завгодно (прийняття, підвищення,`nзвільнення, догани...), у меню — перші 10. Змінні: {cursor} — курсор, {sign} — підпис, {link} — скопійоване посилання.`nРедагуються у вкладці «Кадрові звіти» (файл config\reports.txt). «Ялинки»: права Alt + Б → «, права Alt + Ю → »."))
+
     ; ================= НАВІГАЦІЯ =================
     helpGui.SetFont("s9 Bold cAFAFAF", "Segoe UI")
     btnClose := helpGui.Add("Text", "x20 y540 w120 h30 vHelpBtnClose Background333333 Center +0x200 Border", "❌ Закрити")
@@ -167,5 +174,5 @@ OpenHelpWindow(*) {
         try thisGui["HelpBtnNext"].Move(width - 140, height - 50)
     }
 
-    helpGui.Show("w720 h610")
+    helpGui.Show("w720 h660")
 }

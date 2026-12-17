@@ -364,6 +364,8 @@ ReloadBinds(*) {
     global editorGuiCtx
     LoadSettings()
     SyncShiftWatchFromSettings()
+    ApplyQuotes()
+    ApplyHrReports()
 
     newBinds := ParseBinds(BindsFile)
     ApplyBinds(newBinds)

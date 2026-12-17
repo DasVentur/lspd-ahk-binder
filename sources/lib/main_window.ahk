@@ -19,6 +19,7 @@ editorBtnSuspend := 0    ; кнопка "Призупинити біндер"
 MAIN_PAGES := [
     { id: "binds",   label: "⚡ Бінди",    build: BuildBindsPage },
     { id: "profile", label: "👤 Профіль",  build: BuildProfilePage },
+    { id: "hr",      label: "📝 Кадрові звіти", build: BuildHrReportsPage },
     { id: "general", label: "⚙️ Загальне", build: BuildGeneralPage }
 ]
 
@@ -53,8 +54,9 @@ OpenMainWindow(page := "") {
     ; --- вкладки ---
     x := 16
     for p in MAIN_PAGES {
-        st["nav"][p.id] := AddBtn(g, "x" x " y68 w130 h30", p.label, MakeNavHandler(p.id))
-        x += 136
+        bw := (StrLen(p.label) > 12) ? 160 : 130
+        st["nav"][p.id] := AddBtn(g, "x" x " y68 w" bw " h30", p.label, MakeNavHandler(p.id))
+        x += bw + 6
     }
 
     ; --- вміст вкладок ---
@@ -222,29 +224,37 @@ BuildGeneralPage(g) {
     g.SetFont("s10 cAFAFAF", "Segoe UI")
     mainWin["checks"]["bodycam"] := rowBody["cb"]
 
-    rowOpen := AddCheckRow(g, 16, 194, 600, "Відкривати це вікно одразу після запуску біндера"
+    rowQuotes := AddCheckRow(g, 16, 192, 600, "«Ялинки»: права Alt + Б → «,  права Alt + Ю → »"
+        , CfgBool("General.quotes"), (v) => SetQuotes(v))
+    g.SetFont("s9 c777777", "Segoe UI")
+    ctrls.Push(rowQuotes["cb"], rowQuotes["lbl"], g.Add("Text", "x38 y214 w790", "Працює в усіх програмах (Discord, браузер, гра...) на будь-якій розкладці."))
+    g.SetFont("s10 cAFAFAF", "Segoe UI")
+    mainWin["checks"]["quotes"] := rowQuotes["cb"]
+
+    rowOpen := AddCheckRow(g, 16, 244, 600, "Відкривати це вікно одразу після запуску біндера"
         , CfgBool("General.open_on_start"), (v) => SetCfg("General.open_on_start", v))
     ctrls.Push(rowOpen["cb"], rowOpen["lbl"])
     mainWin["checks"]["open_on_start"] := rowOpen["cb"]
 
-    ctrls.Push(g.Add("Text", "x16 y236 w818 h1 0x10"))
+    ctrls.Push(g.Add("Text", "x16 y282 w818 h1 0x10"))
 
     g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y250 w600", "Файли налаштувань"))
+    ctrls.Push(g.Add("Text", "x16 y296 w600", "Файли налаштувань"))
     g.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y272 w818",
+    ctrls.Push(g.Add("Text", "x16 y318 w818",
         "Усе зберігається в папці config поруч із біндером: binds.txt — бінди, settings.ini — профіль і опції`n"
-        . "(з коментарями до кожного рядка). Після ручної правки файлів натисни «Перечитати файли»."))
+        . "(з коментарями до кожного рядка), reports.txt — шаблони звітів. Після ручної правки натисни «Перечитати файли»."))
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
-    ctrls.Push(AddBtn(g, "x16 y316 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
-    ctrls.Push(AddBtn(g, "x216 y316 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
-    ctrls.Push(AddBtn(g, "x416 y316 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
-    ctrls.Push(AddBtn(g, "x616 y316 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
+    ctrls.Push(AddBtn(g, "x16 y362 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
+    ctrls.Push(AddBtn(g, "x216 y362 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
+    ctrls.Push(AddBtn(g, "x416 y362 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
+    ctrls.Push(AddBtn(g, "x616 y362 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
 
     Refresh() {
         rowBody["cb"].Value := CfgBool("General.bodycam_reminder")
         rowOpen["cb"].Value := CfgBool("General.open_on_start")
+        rowQuotes["cb"].Value := CfgBool("General.quotes")
     }
 
     return Map("ctrls", ctrls, "refresh", Refresh, "subtitle", "Загальні опції біндера та файли налаштувань.")
