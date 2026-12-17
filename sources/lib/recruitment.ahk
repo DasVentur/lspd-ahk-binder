@@ -12,7 +12,8 @@
 ;   21:30  Хвиля 3           /gov набір завершено
 ;
 ; Поверх гри — маленька плашка: наступний етап і відлік. Коли настає час,
-; вона блимає (і пищить, якщо ввімкнено), а етап виконуєш сам:
+; вона блимає (і пищить, якщо ввімкнено), а етап виконуєш сам
+; (клавіші міняються у вкладці "Набір"):
 ;   F9        — виконати етап (зарано — треба натиснути двічі)
 ;   Shift+F9  — пропустити етап
 ;   Ctrl+F9   — двічі поспіль: зупинити набір
@@ -482,8 +483,10 @@ RecruitExtraStep(step, st) {
     g := recruit["gui"]
     if IsObject(g)
         try g.Hide()          ; плашку на скріні не треба
+    ArmorSuspend(true)        ; і рамку броніка теж
     Sleep(60)
     ok := CaptureScreenToPng(shotFile)
+    ArmorSuspend(false)
     if IsObject(g) && recruit["active"]
         try g.Show("NA")
     if !ok
@@ -691,8 +694,19 @@ BuildRecruitPage(g) {
     rowSound := AddCheckRow(g, 460, 252, 374, "Пискнути, коли настав час етапу", CfgBool("Recruitment.sound")
         , (v) => SetCfg("Recruitment.sound", v))
     ctrls.Push(rowShots["cb"], rowShots["lbl"], rowSound["cb"], rowSound["lbl"])
+    ; клавіші в грі — клік по кнопці й натиснути потрібну комбінацію
+    g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
+    ctrls.Push(g.Add("Text", "x460 y284 w374", "Клавіші в грі"))
+    g.SetFont("s10 Norm cAFAFAF", "Segoe UI")
+    pickers := Map()
+    for i, row in [["hotkey", "Виконати етап"], ["skip_hotkey", "Пропустити етап"], ["stop_hotkey", "Зупинити (двічі)"]] {
+        y := 306 + (i - 1) * 31
+        ctrls.Push(g.Add("Text", "x460 y" (y + 4) " w170", row[2]))
+        pickers[row[1]] := AddKeyPicker(g, "x636 y" y " w198 h26", Trim(Cfg("Recruitment." row[1])), RecruitKeySetter(row[1], g))
+        ctrls.Push(pickers[row[1]]["btn"])
+    }
     g.SetFont("s9 c777777", "Segoe UI")
-    hint := g.Add("Text", "x460 y288 w374 h110", "")
+    hint := g.Add("Text", "x460 y442 w374 h36", "Esc — перервати етап посеред виконання. Ліміт символів`nі решта опцій — settings.ini [Recruitment].")
     ctrls.Push(hint)
     g.SetFont("s10 cAFAFAF", "Segoe UI")
     btnShots := AddBtn(g, "x460 y404 w180 h30", "📂 Папка скрінів", (*) => OpenShots())
@@ -786,12 +800,8 @@ BuildRecruitPage(g) {
         eReq.Value := Cfg("Recruitment.requirements")
         rowShots["cb"].Value := CfgBool("Recruitment.screenshots")
         rowSound["cb"].Value := CfgBool("Recruitment.sound")
-        hint.Value := "У грі (плашка праворуч):`n"
-            . Cfg("Recruitment.hotkey") " — виконати етап (зарано — двічі)`n"
-            . Cfg("Recruitment.skip_hotkey") " — пропустити етап`n"
-            . Cfg("Recruitment.stop_hotkey") " двічі — зупинити набір`n"
-            . "Esc — перервати етап посеред виконання`n"
-            . "Клавіші й ліміт символів — settings.ini [Recruitment]."
+        for name, pk in pickers
+            pk["set"](Trim(Cfg("Recruitment." name)))
         Update()
     }
 
@@ -804,6 +814,27 @@ BuildRecruitPage(g) {
 
     return Map("ctrls", ctrls, "refresh", Refresh, "onShow", Update
              , "subtitle", "Набір через державну хвилю: 3 хвилі, плашка з відліком поверх гри, /d і /gov по F9, скріни.")
+}
+
+; Обробник кнопки вибору клавіші набору. Головна клавіша обов'язкова,
+; і три клавіші не можуть збігатися.
+RecruitKeySetter(name, g) {
+    return Set
+    Set(k) {
+        if (k = "" && name = "hotkey") {
+            MsgBox("Без клавіші «Виконати етап» набір у грі не запустити — обери будь-яку.", "LSPD Binder", "Icon! Owner" g.Hwnd)
+            return false
+        }
+        for other in ["hotkey", "skip_hotkey", "stop_hotkey"]
+            if (other != name && k != "" && ResolveTriggerKey(k) = ResolveTriggerKey(Trim(Cfg("Recruitment." other)))) {
+                MsgBox(k " уже стоїть на іншу дію набору.", "LSPD Binder", "Icon! Owner" g.Hwnd)
+                return false
+            }
+        SetCfg("Recruitment." name, k)
+        ApplyRecruitHotkeys()
+        RecruitTabRefresh()
+        return true
+    }
 }
 
 ; Раз на 20 с оновлює "через N хв" і список можливих наборів.

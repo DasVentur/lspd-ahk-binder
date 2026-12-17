@@ -138,3 +138,93 @@ AddCheckRow(g, x, y, w, text, checked, onChange) {
     lbl.OnEvent("Click", (*) => (cb.Value := !cb.Value, onChange(cb.Value)))
     return Map("cb", cb, "lbl", lbl)
 }
+
+; Кнопка вибору клавіші: клік → натисни потрібну комбінацію (Ctrl/Alt/Shift + клавіша).
+; Esc — скасувати, Backspace — очистити (клавіша вимкнена).
+; Значення у форматі binds.txt: "F9", "Shift+F9", "Ctrl+SC027" (SC — літери
+; й розділові знаки, щоб працювало на будь-якій розкладці).
+; onSet(newKey) викликається після вибору; якщо поверне false — вибір не приймається.
+; Повертає Map("btn", кнопка, "set", функція(key) — показати значення без onSet).
+AddKeyPicker(g, opts, current, onSet) {
+    st := Map("key", current, "busy", false, "got", 0)
+    b := AddBtn(g, opts, KeyPickerLabel(current))
+    b.OnEvent("Click", Pick)
+
+    Pick(*) {
+        if st["busy"]
+            return
+        st["busy"] := true
+        b.Value := "натисни клавішу…"
+        got := st["got"] := Map("vk", 0, "sc", 0, "mods", "", "held", Map())
+        ih := InputHook("L0 T10")
+        ih.KeyOpt("{All}", "N S")          ; S — натискання не йдуть у вікна
+        ih.OnKeyDown := KeyDown
+        ih.OnKeyUp := KeyUp
+        ih.Start()
+        ih.Wait()
+        st["busy"] := false
+        if !got["vk"] {                                  ; тайм-аут
+            b.Value := KeyPickerLabel(st["key"])
+            return
+        }
+        name := KeyPickerName(got["vk"], got["sc"])
+        if (name = "Escape") {
+            b.Value := KeyPickerLabel(st["key"])
+            return
+        }
+        newKey := (name = "Backspace") ? "" : got["mods"] name
+        if (newKey != st["key"]) && (onSet(newKey) = false) {
+            b.Value := KeyPickerLabel(st["key"])
+            return
+        }
+        st["key"] := newKey
+        b.Value := KeyPickerLabel(newKey)
+    }
+
+    ; Модифікатори теж придушені (S), тож GetKeyState їх не бачить —
+    ; рахуємо затиснуті самі.
+    KeyDown(ih, vk, sc) {
+        got := st["got"]
+        if (mod := KeyPickerMod(vk)) {
+            got["held"][mod] := true                     ; самі модифікатори — чекаємо далі
+            return
+        }
+        m := ""
+        for name in ["Ctrl", "Alt", "Shift", "Win"]
+            m .= got["held"].Has(name) ? name "+" : ""
+        got["vk"] := vk, got["sc"] := sc, got["mods"] := m
+        ih.Stop()
+    }
+
+    KeyUp(ih, vk, sc) {
+        if (mod := KeyPickerMod(vk)) && st["got"]["held"].Has(mod)
+            st["got"]["held"].Delete(mod)
+    }
+
+    return Map("btn", b, "set", (k) => (st["key"] := k, b.Value := KeyPickerLabel(k)))
+}
+
+KeyPickerLabel(k) => (k = "") ? "— немає —" : k
+
+KeyPickerMod(vk) {
+    switch vk {
+        case 0x11, 0xA2, 0xA3: return "Ctrl"
+        case 0x12, 0xA4, 0xA5: return "Alt"
+        case 0x10, 0xA0, 0xA1: return "Shift"
+        case 0x5B, 0x5C:       return "Win"
+    }
+    return ""
+}
+
+; Назва клавіші: цифри й латинські літери — як є, решта символьних
+; клавіш — скан-кодом (SC027 = ";" / "Ж"), іменовані — як у AHK (F9, Numpad1...).
+KeyPickerName(vk, sc) {
+    if (vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A)
+        return Chr(vk)
+    if (vk >= 0xBA && vk <= 0xE2)
+        return Format("SC{:03X}", sc)
+    name := GetKeyName(Format("vk{:x}sc{:x}", vk, sc))
+    if (name = "") || (StrLen(name) = 1 && Ord(name) > 127)
+        return Format("SC{:03X}", sc)
+    return name
+}

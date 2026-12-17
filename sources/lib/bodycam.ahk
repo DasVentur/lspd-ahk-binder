@@ -12,6 +12,9 @@
 ; (див. InstallShiftTemplates у головному файлі).
 ; Вмикається/вимикається: settings.ini → [General] bodycam_reminder,
 ; вкладка "Загальне" або пункт у треї.
+; Детект зміни потрібен і підсвічуванню броніка (armor.ahk), тому таймери
+; працюють, якщо ввімкнене хоча б одне з двох; напис про камеру — лише
+; коли ввімкнене нагадування.
 
 BODYCAM_TRAY := "Нагадування про боді-камеру"
 
@@ -20,6 +23,7 @@ shiftTimersOn   := false
 shiftOn         := false
 bodycamSeen     := false
 lastStartSeen   := -100000
+lastBodycamAt   := -100000   ; коли востаннє бачили плашку BODYCAM (для броніка)
 shiftAlertGui   := 0
 shiftAlertShown := false
 shiftTplDir     := ""
@@ -46,19 +50,40 @@ SetShiftWatch(on, save := true) {
     }
     shiftWatchOn := on
     try (on ? A_TrayMenu.Check(BODYCAM_TRAY) : A_TrayMenu.Uncheck(BODYCAM_TRAY))
-    if on && !shiftTimersOn {
+    if !on
+        ShiftAlertShow(false)
+    UpdateShiftTimers()
+    if save
+        SetCfg("General.bodycam_reminder", on)
+    SyncMainWindowCheck("bodycam", on)
+}
+
+; Детект зміни потрібен, якщо ввімкнене нагадування про камеру або бронік.
+ShiftDetectNeeded() {
+    global shiftWatchOn, armor
+    return shiftWatchOn || (IsSet(armor) && IsObject(armor) && armor["on"])
+}
+
+UpdateShiftTimers() {
+    global shiftTimersOn
+    need := ShiftDetectNeeded()
+    if need && !shiftTimersOn {
         SetTimer(ShiftWatchTick, 1000)
         SetTimer(ShiftBlinkTick, 500)
         shiftTimersOn := true
-    } else if !on && shiftTimersOn {
+    } else if !need && shiftTimersOn {
         SetTimer(ShiftWatchTick, 0)
         SetTimer(ShiftBlinkTick, 0)
         shiftTimersOn := false
         EndShift()
     }
-    if save
-        SetCfg("General.bodycam_reminder", on)
-    SyncMainWindowCheck("bodycam", on)
+}
+
+; Чи ти зараз на зміні: було "Ти розпочав робочу зміну!" (і ще не було
+; "закінчив"), або щойно видно плашку BODYCAM (біндер запустили посеред зміни).
+IsOnShift() {
+    global shiftOn, lastBodycamAt
+    return shiftOn || (A_TickCount - lastBodycamAt < 5000)
 }
 
 ToggleShiftWatch(*) {
@@ -83,8 +108,8 @@ FindShiftTpl(name, x1, y1, x2, y2) {
 }
 
 ShiftWatchTick() {
-    global shiftWatchOn, shiftOn, bodycamSeen, lastStartSeen
-    if !shiftWatchOn
+    global shiftWatchOn, shiftOn, bodycamSeen, lastStartSeen, lastBodycamAt, armor
+    if !ShiftDetectNeeded()
         return
 
     if !WinExist("ahk_exe GTA5.exe") {
@@ -112,8 +137,14 @@ ShiftWatchTick() {
         return
     }
 
-    if shiftOn && !bodycamSeen && FindShiftTpl("bodycam_on", 340, 970, 470, 1020)
-        bodycamSeen := true
+    ; плашку BODYCAM шукаємо, поки не побачили камеру на цій зміні, а для
+    ; броніка — завжди (по ній видно, що ти на зміні, навіть без сповіщення)
+    armorOn := IsObject(armor) && armor["on"]
+    if ((shiftOn && !bodycamSeen) || armorOn) && FindShiftTpl("bodycam_on", 340, 970, 470, 1020) {
+        lastBodycamAt := A_TickCount
+        if shiftOn
+            bodycamSeen := true
+    }
 
     if !(shiftOn && !bodycamSeen)
         ShiftAlertShow(false)

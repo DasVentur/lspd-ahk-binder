@@ -364,6 +364,7 @@ ReloadBinds(*) {
     global editorGuiCtx
     LoadSettings()
     SyncShiftWatchFromSettings()
+    SyncArmorFromSettings()
     ApplyQuotes()
     ApplyHrReports()
     ApplyRecruitHotkeys()

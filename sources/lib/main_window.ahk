@@ -236,30 +236,66 @@ BuildGeneralPage(g) {
     g.SetFont("s10 cAFAFAF", "Segoe UI")
     mainWin["checks"]["quotes"] := rowQuotes["cb"]
 
-    rowOpen := AddCheckRow(g, 16, 244, 600, "Відкривати це вікно одразу після запуску біндера"
+    ; підпис без фіксованої ширини, щоб поле порогу стало одразу після тексту
+    cbArmor := g.Add("Checkbox", "x16 y246 w16 h16" (CfgBool("General.armor_watch") ? " Checked" : ""))
+    lblArmor := g.Add("Text", "x38 y244", "Підсвічувати рядок бронежилета, коли він нижче")
+    cbArmor.OnEvent("Click", (c, *) => SetArmorWatch(c.Value))
+    lblArmor.OnEvent("Click", (*) => (cbArmor.Value := !cbArmor.Value, SetArmorWatch(cbArmor.Value)))
+    eArmorMin := g.Add("Edit", "x+6 y240 w46 h24 Number Limit3 Center Background333333 cAFAFAF", ArmorThreshold())
+    eArmorMin.OnEvent("Change", OnArmorMin)
+    g.SetFont("s9 c777777", "Segoe UI")
+    lblArmorHint := g.Add("Text", "x+8 y245 w140", "(1–100)")
+    g.SetFont("s10 cAFAFAF", "Segoe UI")
+    lblArmorKey := g.Add("Text", "x548 y244 w130 Right", "Вкл/викл у грі:")
+    pickArmor := AddKeyPicker(g, "x686 y240 w148 h26", Trim(Cfg("General.armor_hotkey"))
+        , (k) => (SetCfg("General.armor_hotkey", k), ApplyArmorHotkey()))
+    g.SetFont("s9 c777777", "Segoe UI")
+    rowArmor := Map("cb", cbArmor, "lbl", lblArmor)
+    ctrls.Push(cbArmor, lblArmor, eArmorMin, lblArmorHint, lblArmorKey, pickArmor["btn"], g.Add("Text", "x38 y268 w790", "Лише на зміні. Рамка навколо правого рядка над мінімапою, без звуку; КД на вдягання — горить рівно, після КД — сильно мигає."))
+    g.SetFont("s10 cAFAFAF", "Segoe UI")
+    mainWin["checks"]["armor"] := rowArmor["cb"]
+
+    rowOpen := AddCheckRow(g, 16, 296, 600, "Відкривати це вікно одразу після запуску біндера"
         , CfgBool("General.open_on_start"), (v) => SetCfg("General.open_on_start", v))
     ctrls.Push(rowOpen["cb"], rowOpen["lbl"])
     mainWin["checks"]["open_on_start"] := rowOpen["cb"]
 
-    ctrls.Push(g.Add("Text", "x16 y282 w818 h1 0x10"))
+    ctrls.Push(g.Add("Text", "x16 y334 w818 h1 0x10"))
 
     g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y296 w600", "Файли налаштувань"))
+    ctrls.Push(g.Add("Text", "x16 y348 w600", "Файли налаштувань"))
     g.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y318 w818",
+    ctrls.Push(g.Add("Text", "x16 y370 w818",
         "Усе зберігається в папці config поруч із біндером: binds.txt — бінди, settings.ini — профіль і опції`n"
         . "(з коментарями до кожного рядка), reports.txt — шаблони звітів. Після ручної правки натисни «Перечитати файли»."))
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
-    ctrls.Push(AddBtn(g, "x16 y362 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
-    ctrls.Push(AddBtn(g, "x216 y362 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
-    ctrls.Push(AddBtn(g, "x416 y362 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
-    ctrls.Push(AddBtn(g, "x616 y362 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
+    ctrls.Push(AddBtn(g, "x16 y414 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
+    ctrls.Push(AddBtn(g, "x216 y414 w190 h32", "📝 Відкрити settings.ini", (*) => Run('notepad.exe "' SettingsFile '"')))
+    ctrls.Push(AddBtn(g, "x416 y414 w190 h32", "📝 Відкрити binds.txt",    (*) => Run('notepad.exe "' BindsFile '"')))
+    ctrls.Push(AddBtn(g, "x616 y414 w190 h32", "🔄 Перечитати файли",       ReloadBinds))
 
     Refresh() {
         rowBody["cb"].Value := CfgBool("General.bodycam_reminder")
         rowOpen["cb"].Value := CfgBool("General.open_on_start")
         rowQuotes["cb"].Value := CfgBool("General.quotes")
+        rowArmor["cb"].Value := CfgBool("General.armor_watch")
+        if (eArmorMin.Value != ArmorThreshold())
+            eArmorMin.Value := ArmorThreshold()
+        lblArmorHint.Value := "(1–100)"
+        pickArmor["set"](Trim(Cfg("General.armor_hotkey")))
+    }
+
+    ; Поріг зберігається одразу; порожнє чи 0/понад 100 — не зберігаємо, лише підказка.
+    OnArmorMin(*) {
+        v := SafeInt(eArmorMin.Value, 0)
+        if (v >= 1 && v <= 100) {
+            SetCfg("General.armor_min", v)
+            lblArmorHint.SetFont("c777777"), lblArmorHint.Value := "(1–100)  ✔ збережено"
+            SetTimer(() => (lblArmorHint.Value := "(1–100)"), -2000)
+        } else {
+            lblArmorHint.SetFont("cFF6A5A"), lblArmorHint.Value := "введи число від 1 до 100"
+        }
     }
 
     return Map("ctrls", ctrls, "refresh", Refresh, "subtitle", "Загальні опції біндера та файли налаштувань.")
