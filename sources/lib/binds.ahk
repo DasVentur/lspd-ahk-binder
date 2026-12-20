@@ -149,20 +149,40 @@ ParseBinds(path) {
 
         steps := []
         while (i <= n) && !RegExMatch(lines[i], "^\[.+?\]") {
-            stepLine := lines[i]
-            if RegExMatch(stepLine, "i)^KEY\s+(.+)$", &mKey)
-                steps.Push({ action: "key", value: Trim(mKey[1]) })
-            else if RegExMatch(stepLine, 'i)^TEXT\s+"(.*)"$', &mTxt)
-                steps.Push({ action: "text", value: mTxt[1] })
-            else if RegExMatch(stepLine, "i)^WAIT\s+(\d+)$", &mWait)
-                steps.Push({ action: "wait", value: Integer(mWait[1]) })
-            else if RegExMatch(stepLine, 'i)^TIMER\s+(\d+(?::\d{1,2}){0,2})\s*(?:"(.*)")?$', &mTmr)
-                steps.Push({ action: "timer", value: mTmr[1], name: mTmr[2] })
+            if (step := ParseStepLine(lines[i]))
+                steps.Push(step)
             i++
         }
         result.Push({ type: "action", key: key, name: name, enabled: enabled, cooldown: cooldown, steps: steps })
     }
     return result
+}
+
+; Один рядок кроку бінда → {action, value[, name]} або 0, якщо не розібрали.
+ParseStepLine(stepLine) {
+    stepLine := Trim(stepLine)
+    if RegExMatch(stepLine, "i)^KEY\s+(.+)$", &mKey)
+        return { action: "key", value: Trim(mKey[1]) }
+    if RegExMatch(stepLine, 'i)^TEXT\s+"(.*)"$', &mTxt)
+        return { action: "text", value: mTxt[1] }
+    if RegExMatch(stepLine, "i)^WAIT\s+(\d+)$", &mWait)
+        return { action: "wait", value: Integer(mWait[1]) }
+    if RegExMatch(stepLine, 'i)^(?:TIMER|PAUSE)(?:\s+(\d+(?::\d{1,2}){0,2}))?\s*(?:"(.*)")?$', &mTmr)
+        return { action: "timer", value: mTmr[1], name: mTmr[2] }
+    return 0
+}
+
+; Крок → рядок binds.txt (порожньо — невідомий крок).
+StepToLine(s) {
+    if (s.action = "key")
+        return "KEY " s.value
+    if (s.action = "text")
+        return "TEXT `"" s.value "`""
+    if (s.action = "wait")
+        return "WAIT " s.value
+    if (s.action = "timer")
+        return "TIMER" (s.value != "" ? " " s.value : "") (s.name != "" ? " `"" s.name "`"" : "")
+    return ""
 }
 
 ; Перетворює список біндів назад у текст binds.txt.
@@ -175,16 +195,9 @@ SerializeBinds(list) {
         if (b.type = "action") {
             if (b.cooldown != 1000)
                 out .= "(" b.cooldown ")`n"
-            for s in b.steps {
-                if (s.action = "key")
-                    out .= "KEY " s.value "`n"
-                else if (s.action = "text")
-                    out .= "TEXT `"" s.value "`"`n"
-                else if (s.action = "wait")
-                    out .= "WAIT " s.value "`n"
-                else if (s.action = "timer")
-                    out .= "TIMER " s.value (s.name != "" ? " `"" s.name "`"" : "") "`n"
-            }
+            for s in b.steps
+                if ((line := StepToLine(s)) != "")
+                    out .= line "`n"
         } else {
             out .= "IMG `"" b.url "`"`n"
             opStr := "(" b.x "," b.y
@@ -288,11 +301,16 @@ BinderWindowActive() {
     return WinActive("ahk_pid " ProcessExist())
 }
 
+; Опція "лише в GTA": поза грою клавіші біндів не перехоплюються.
+GtaOnlyBlocks() {
+    return CfgBool("General.binds_gta_only") && !WinActive("ahk_exe GTA5.exe")
+}
+
 ; Умова для всіх хоткеїв біндів. ВАЖЛИВО: це іменована функція, а не
 ; стрілка (*) => ... — AHK розрізняє умови HotIf за самим об'єктом
 ; функції, і лише з тим самим об'єктом можна вимкнути старий хоткей.
 BindHotkeyCondition(*) {
-    return !BinderWindowActive()
+    return !BinderWindowActive() && !GtaOnlyBlocks()
 }
 
 RegisterActionHandler(b) {
@@ -428,7 +446,7 @@ RunActionBind(b) {
     }
 
     lastUsed[key] := now
-    RunStepList(b.steps)
+    RunStepList(b.steps, , , (b.HasProp("name") && Trim(b.name) != "") ? Trim(b.name) : b.key)
 }
 
 ; Виконує список кроків (KEY / TEXT / WAIT ...). Спільне для біндів і
@@ -437,8 +455,11 @@ RunActionBind(b) {
 ; повертає false, щоб перервати виконання.
 ; Крок CLIPBOARD "текст" лишає цей текст у буфері після завершення
 ; (замість повернення старого вмісту буфера).
+; Крок TIMER, після якого є ще кроки, віддає їх у плашку таймера
+; (timers.ahk) і завершує виконання — бінд продовжиться клавішею таймерів.
+; title — назва бінда.
 ; Повертає true, якщо всі кроки виконано (не перервано Esc).
-RunStepList(steps, expand := ExpandVars, extra := 0) {
+RunStepList(steps, expand := ExpandVars, extra := 0, title := "") {
     global bindBusy, stopBind
     if bindBusy {
         ToolTip("Зачекай - виконується інший бінд...")
@@ -453,7 +474,7 @@ RunStepList(steps, expand := ExpandVars, extra := 0) {
     completed := false
 
     try {
-        for step in steps {
+        for i, step in steps {
             if stopBind
                 break
             if (step.action = "key") {
@@ -474,7 +495,12 @@ RunStepList(steps, expand := ExpandVars, extra := 0) {
             } else if (step.action = "clipboard") {
                 keepClip := expand(step.value)
             } else if (step.action = "timer") {
-                StartTimer(ParseTimerDuration(step.value), ExpandVars(step.name))
+                rest := []
+                Loop steps.Length - i
+                    rest.Push(steps[i + A_Index])
+                StartTimer(ParseTimerDuration(step.value), expand(step.name), rest, expand, extra, title)
+                if rest.Length
+                    break                              ; решта — після "далі"
             } else if extra {
                 if !extra(step)
                     break

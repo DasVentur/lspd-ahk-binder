@@ -255,24 +255,32 @@ BuildGeneralPage(g) {
     g.SetFont("s10 cAFAFAF", "Segoe UI")
     mainWin["checks"]["armor"] := rowArmor["cb"]
 
-    lblTimerKey := g.Add("Text", "x16 y300 w660", "⏱ Таймери з біндів (крок TIMER): клавіша — прибрати таймер, що дійшов до нуля, або меню таймерів")
-    pickTimer := AddKeyPicker(g, "x686 y296 w148 h26", Trim(Cfg("General.timer_hotkey"))
+    lblTimerKey := g.Add("Text", "x16 y294 w660", "⏱ Таймери з біндів (TIMER): клавіша — далі / прибрати, Shift + вона — стоп або меню")
+    pickTimer := AddKeyPicker(g, "x686 y290 w148 h26", Trim(Cfg("General.timer_hotkey"))
         , (k) => (SetCfg("General.timer_hotkey", k), ApplyTimerHotkey()))
     ctrls.Push(lblTimerKey, pickTimer["btn"])
 
-    rowOpen := AddCheckRow(g, 16, 334, 600, "Відкривати це вікно одразу після запуску біндера"
+    rowGta := AddCheckRow(g, 16, 326, 390, "🎮 Бінди й клавіша таймерів — лише коли GTA у фокусі"
+        , CfgBool("General.binds_gta_only"), (v) => SetCfg("General.binds_gta_only", v))
+    ctrls.Push(rowGta["cb"], rowGta["lbl"])
+
+    rowOpen := AddCheckRow(g, 16, 352, 390, "Відкривати це вікно одразу після запуску біндера"
         , CfgBool("General.open_on_start"), (v) => SetCfg("General.open_on_start", v))
     ctrls.Push(rowOpen["cb"], rowOpen["lbl"])
     mainWin["checks"]["open_on_start"] := rowOpen["cb"]
 
-    ctrls.Push(g.Add("Text", "x16 y368 w818 h1 0x10"))
+    rowBg := AddCheckRow(g, 420, 326, 414, "🔔 Тихий звук в Alt+Tab: таймер на нулі / етап набору"
+        , CfgBool("General.bg_sound"), (v) => SetCfg("General.bg_sound", v))
+    ctrls.Push(rowBg["cb"], rowBg["lbl"])
+
+    ctrls.Push(g.Add("Text", "x16 y378 w818 h1 0x10"))
 
     g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y382 w600", "Файли налаштувань"))
+    ctrls.Push(g.Add("Text", "x16 y388 w600", "Файли налаштувань"))
     g.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x16 y404 w818",
-        "Усе зберігається в папці config поруч із біндером: binds.txt — бінди, settings.ini — профіль і опції`n"
-        . "(з коментарями до кожного рядка), reports.txt — шаблони звітів. Після ручної правки натисни «Перечитати файли»."))
+    ctrls.Push(g.Add("Text", "x16 y408 w818",
+        "Усе зберігається в папці config поруч із біндером: binds.txt — бінди, settings.ini — профіль, опції`n"
+        . "і стан (активні набори, таймери), reports.txt — шаблони звітів. Після ручної правки — «Перечитати файли»."))
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
     ctrls.Push(AddBtn(g, "x16 y448 w190 h32",  "📂 Відкрити папку config", (*) => Run('explorer.exe "' ConfigDir '"')))
@@ -283,6 +291,8 @@ BuildGeneralPage(g) {
     Refresh() {
         rowBody["cb"].Value := CfgBool("General.bodycam_reminder")
         rowOpen["cb"].Value := CfgBool("General.open_on_start")
+        rowGta["cb"].Value := CfgBool("General.binds_gta_only")
+        rowBg["cb"].Value := CfgBool("General.bg_sound")
         rowQuotes["cb"].Value := CfgBool("General.quotes")
         rowArmor["cb"].Value := CfgBool("General.armor_watch")
         if (eArmorMin.Value != ArmorThreshold())

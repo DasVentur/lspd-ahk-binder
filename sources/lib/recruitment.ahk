@@ -19,6 +19,12 @@
 ;   Ctrl+F9   — двічі поспіль: зупинити набір
 ;   Esc       — перервати етап посеред виконання
 ;
+;
+; Наборів може бути кілька одночасно: поки йде перший, у вкладці
+; "➕ Ще набір" — додати наступний (хвилі не можуть перетинатися).
+; Етапи всіх наборів ідуть в одній черзі за часом: плашка й F9 — завжди
+; найближчий етап. Ctrl+F9 двічі зупиняє той набір, чий етап на плашці.
+;
 ; Перед стартом біндер перевіряє, що кожен текст у чат не довший за
 ; ліміт (170 символів разом із /gov), інакше гра його обріже.
 ; Скріни після кожного /gov: Набори\<дата час>\1 21-00.png ...
@@ -28,11 +34,13 @@
 ; =====================================================================
 
 RecruitFile      := ConfigDir "\recruitment.txt"
-RecruitStateFile := ConfigDir "\recruit_state.ini"
+RecruitStateFile := ConfigDir "\recruit_state.ini"   ; старе місце стану (тепер — settings.ini → [RecruitState])
 RECRUIT_WAVES    := 3
 RECRUIT_HOURS_AHEAD := 4
 
-recruit := Map("active", false, "stages", [], "cur", 0, "start", ""
+; runs — набори, що йдуть: [{start, shot}]; stages — етапи всіх наборів
+; разом, за часом (у кожного етапу .start — до якого набору він належить).
+recruit := Map("active", false, "stages", [], "cur", 0, "runs", []
              , "gui", 0, "ctrls", 0, "shot", 0, "armedAt", 0, "stopArmedAt", 0
              , "msg", "", "msgUntil", 0, "alerted", 0, "doneAt", 0, "blink", false, "layout", "")
 recruitSteps := Map()        ; id етапу → масив кроків з recruitment.txt
@@ -196,17 +204,66 @@ RecruitOptions() {
 
 BuildRecruitStages(start) {
     stages := []
-    stages.Push({ id: "request", time: DateAdd(start, -RecruitRequestBefore(), "Minutes"), wave: "", status: "" })
-    stages.Push({ id: "occupy",  time: DateAdd(start, -RecruitOccupyBefore(), "Minutes"), wave: "", status: "" })
+    stages.Push({ id: "request", time: DateAdd(start, -RecruitRequestBefore(), "Minutes"), wave: "", status: "", start: start })
+    stages.Push({ id: "occupy",  time: DateAdd(start, -RecruitOccupyBefore(), "Minutes"), wave: "", status: "", start: start })
     Loop RECRUIT_WAVES {
         t := DateAdd(start, 15 * (A_Index - 1), "Minutes")
         id := (A_Index = 1) ? "wave_first" : (A_Index = RECRUIT_WAVES) ? "wave_last" : "wave_middle"
-        stages.Push({ id: id, time: t, wave: FormatTime(t, "HH:mm"), status: "" })
+        stages.Push({ id: id, time: t, wave: FormatTime(t, "HH:mm"), status: "", start: start })
     }
     return stages
 }
 
-RecruitStageLabel(st) => RECRUIT_STAGE_LABELS[st.id]
+; withRun — дописати, до якого набору етап (коли наборів кілька; хвилям
+; не треба — їхній час і так видно).
+RecruitStageLabel(st, withRun := false) {
+    s := RECRUIT_STAGE_LABELS[st.id]
+    if withRun && (st.id = "request" || st.id = "occupy")
+        s .= " на " FormatTime(st.start, "HH:mm")
+    return s
+}
+
+RecruitMulti() {
+    global recruit
+    return recruit["runs"].Length > 1
+}
+
+RecruitRunOf(start) {
+    global recruit
+    for r in recruit["runs"]
+        if (r.start = start)
+            return r
+    return 0
+}
+
+; Чи можна додати набір з таким початком: хвилі не перетинаються з тими,
+; що вже йдуть. → "" або причина.
+RecruitConflict(start) {
+    global recruit
+    span := 15 * RECRUIT_WAVES
+    for r in recruit["runs"]
+        if Abs(DateDiff(start, r.start, "Minutes")) < span
+            return "хвилі перетинаються з набором " RecruitWavesText(r.start, " · ")
+    return ""
+}
+
+; Перебудовує спільну чергу етапів: за часом, при рівному — за набором.
+RecruitMergeStages() {
+    global recruit
+    all := []
+    for r in recruit["runs"]
+        for st in r.stages
+            all.Push(st)
+    Loop all.Length - 1 {                              ; вставками — етапів небагато
+        i := A_Index + 1, x := all[i], j := i - 1
+        while (j >= 1) && (DateDiff(all[j].time, x.time, "Seconds") > 0
+                        || (all[j].time = x.time && DateDiff(all[j].start, x.start, "Seconds") > 0)) {
+            all[j + 1] := all[j], j--
+        }
+        all[j + 1] := x
+    }
+    recruit["stages"] := all
+}
 
 RecruitWavesText(start, sep := ", ") {
     s := ""
@@ -217,9 +274,8 @@ RecruitWavesText(start, sep := ", ") {
 
 ; Підстановка змінних набору + звичайних змінних профілю.
 RecruitExpand(text, st, start := "") {
-    global recruit
     if (start = "")
-        start := recruit["start"]
+        start := st.start
     text := StrReplace(text, "{start}", FormatTime(start, "HH:mm"))
     text := StrReplace(text, "{end}", FormatTime(DateAdd(start, 15 * (RECRUIT_WAVES - 1), "Minutes"), "HH:mm"))
     text := StrReplace(text, "{waves}", RecruitWavesText(start))
@@ -261,9 +317,16 @@ RecruitCheckTexts(start, req := "") {
 ;                        СТАРТ / СТОП / СТАН
 ; ---------------------------------------------------------------------
 ; start — YYYYMMDDHHMISS початку першої хвилі. Повертає "" або текст помилки.
+; Якщо набір уже йде — додає ще один (його етапи стають у ту саму чергу).
 StartRecruitment(start) {
     global recruit
     LoadRecruitSteps()
+    if !recruit["active"]
+        recruit["runs"] := []
+    if RecruitRunOf(start)
+        return "Набір " RecruitWavesText(start, " · ") " уже йде."
+    if (why := RecruitConflict(start)) != ""
+        return "Не можна: " why "."
     chk := RecruitCheckTexts(start)
     if chk.errors.Length {
         msg := "Деякі тексти довші за " RecruitChatLimit() " символів — гра їх обріже:`n`n"
@@ -271,11 +334,20 @@ StartRecruitment(start) {
             msg .= "• " e "`n"
         return msg "`nСкороти вимоги у вкладці або тексти в recruitment.txt."
     }
-    recruit["start"] := start
-    recruit["stages"] := BuildRecruitStages(start)
-    recruit["shot"] := 0
-    ActivateRecruitment()
-    SaveRecruitState()
+    recruit["runs"].Push({ start: start, shot: 0, stages: BuildRecruitStages(start) })
+    RecruitMergeStages()
+    if recruit["active"] {
+        recruit["cur"] := NextPendingStage()
+        recruit["doneAt"] := 0
+        recruit["alerted"] := 0
+        SaveRecruitState()
+        RecruitTabRefresh()
+        RecruitTick()
+        RecruitMsg("Додано набір " FormatTime(start, "HH:mm"), 3000)
+    } else {
+        ActivateRecruitment()
+        SaveRecruitState()
+    }
     return ""
 }
 
@@ -291,13 +363,42 @@ ActivateRecruitment() {
     RecruitTick()
 }
 
+; Зупиняє все.
 StopRecruitment(reason := "") {
     global recruit
     recruit["active"] := false
+    recruit["runs"] := []
+    recruit["stages"] := []
+    recruit["cur"] := 0
     SetTimer(RecruitTick, 0)
     DestroyRecruitOverlay()
-    try FileDelete(RecruitStateFile)
+    ClearRecruitState()
     RecruitTabRefresh()
+    if (reason != "")
+        TrayTip(reason, "LSPD Binder — набір")
+}
+
+; Зупиняє один набір; якщо він був останній — усе.
+StopRecruitRun(start, reason := "") {
+    global recruit
+    keep := []
+    for r in recruit["runs"]
+        if (r.start != start)
+            keep.Push(r)
+    if !keep.Length {
+        StopRecruitment(reason)
+        return
+    }
+    recruit["runs"] := keep
+    RecruitMergeStages()
+    recruit["cur"] := NextPendingStage()
+    recruit["alerted"] := 0
+    recruit["msg"] := ""
+    if !recruit["cur"]
+        recruit["doneAt"] := A_TickCount
+    SaveRecruitState()
+    RecruitTabRefresh()
+    RecruitTick()
     if (reason != "")
         TrayTip(reason, "LSPD Binder — набір")
 }
@@ -310,48 +411,92 @@ NextPendingStage() {
     return 0
 }
 
+RecruitShotsTotal() {
+    global recruit
+    n := 0
+    for r in recruit["runs"]
+        n += r.shot
+    return n
+}
+
+; settings.ini → [RecruitState]: count=N, runI_start, runI_statuses (через кому), runI_shots.
 SaveRecruitState() {
     global recruit
-    statuses := ""
-    for i, st in recruit["stages"]
-        statuses .= (i > 1 ? "," : "") st.status
-    try {
-        IniWrite(recruit["start"], RecruitStateFile, "State", "start")
-        IniWrite(statuses, RecruitStateFile, "State", "statuses")
-        IniWrite(recruit["shot"], RecruitStateFile, "State", "shots")
+    pairs := "count=" recruit["runs"].Length "`n"
+    for i, r in recruit["runs"] {
+        statuses := ""
+        for j, st in r.stages
+            statuses .= (j > 1 ? "," : "") st.status
+        pairs .= "run" i "_start=" r.start "`nrun" i "_statuses=" statuses "`nrun" i "_shots=" r.shot "`n"
     }
+    WriteStateSection("RecruitState", pairs)
+}
+
+ClearRecruitState() {
+    WriteStateSection("RecruitState", "")
+    try FileDelete(RecruitStateFile)
+}
+
+; Збережені набори: [{start, statuses, shots}] — з settings.ini або,
+; якщо лишився, зі старого config\recruit_state.ini (обидва його формати).
+ReadSavedRecruitRuns() {
+    saved := []
+    if FileExist(RecruitStateFile) {
+        f := RecruitStateFile
+        n := Integer(IniRead(f, "State", "count", "0"))
+        secs := []
+        if (n = 0) && (IniRead(f, "State", "start", "") != "")   ; найстаріший формат — один набір
+            secs.Push("State")
+        Loop n
+            secs.Push("Run" A_Index)
+        for sec in secs
+            saved.Push({ start: IniRead(f, sec, "start"), statuses: IniRead(f, sec, "statuses", ""), shots: IniRead(f, sec, "shots", "0") })
+        return saved
+    }
+    n := Integer(ReadState("RecruitState", "count", "0"))
+    Loop n
+        saved.Push({ start: ReadState("RecruitState", "run" A_Index "_start")
+                   , statuses: ReadState("RecruitState", "run" A_Index "_statuses")
+                   , shots: ReadState("RecruitState", "run" A_Index "_shots", "0") })
+    return saved
 }
 
 ; Біндер перезапустили посеред набору — продовжуємо з того ж етапу.
 RestoreRecruitState() {
     global recruit
-    if !FileExist(RecruitStateFile)
-        return
+    runs := []
     try {
-        start := IniRead(RecruitStateFile, "State", "start")
-        sts   := StrSplit(IniRead(RecruitStateFile, "State", "statuses", ""), ",")
-        shots := Integer(IniRead(RecruitStateFile, "State", "shots", "0"))
-    } catch {
-        try FileDelete(RecruitStateFile)
-        return
+        for s in ReadSavedRecruitRuns() {
+            start := s.start
+            if (start = "") || (DateDiff(DateAdd(start, 60, "Minutes"), A_Now, "Seconds") < 0)  ; давно минув
+                continue
+            sts := StrSplit(s.statuses, ",")
+            r := { start: start, shot: Integer(s.shots), stages: BuildRecruitStages(start) }
+            pending := false
+            for i, st in r.stages {
+                if (i <= sts.Length)
+                    st.status := sts[i]
+                if (st.status = "")
+                    pending := true
+            }
+            if pending
+                runs.Push(r)
+        }
     }
-    if (DateDiff(DateAdd(start, 60, "Minutes"), A_Now, "Seconds") < 0) {   ; давно минув
-        try FileDelete(RecruitStateFile)
+    if !runs.Length {
+        ClearRecruitState()
         return
     }
     LoadRecruitSteps()
-    recruit["start"] := start
-    recruit["stages"] := BuildRecruitStages(start)
-    for i, st in recruit["stages"]
-        if (i <= sts.Length)
-            st.status := sts[i]
-    recruit["shot"] := shots
-    if !NextPendingStage() {
-        try FileDelete(RecruitStateFile)
-        return
-    }
+    recruit["runs"] := runs
+    RecruitMergeStages()
     ActivateRecruitment()
-    TrayTip("Набір о " FormatTime(start, "HH:mm") " продовжується з того ж етапу.", "LSPD Binder — набір")
+    SaveRecruitState()
+    try FileDelete(RecruitStateFile)          ; перенесли в settings.ini
+    txt := ""
+    for r in runs
+        txt .= (txt != "" ? ", " : "") FormatTime(r.start, "HH:mm")
+    TrayTip("Набір о " txt " продовжується з того ж етапу.", "LSPD Binder — набір")
 }
 
 RecruitShotsDir() {
@@ -359,9 +504,8 @@ RecruitShotsDir() {
     return (d != "") ? d : A_ScriptDir "\Набори"
 }
 
-RecruitFolder() {
-    global recruit
-    return RecruitShotsDir() "\" FormatTime(recruit["start"], "yyyy-MM-dd HH-mm")
+RecruitFolder(start) {
+    return RecruitShotsDir() "\" FormatTime(start, "yyyy-MM-dd HH-mm")
 }
 
 ; ---------------------------------------------------------------------
@@ -405,13 +549,19 @@ RecruitSkipHotkey(*) {
 }
 RecruitStopHotkey(*) {
     global recruit
+    ; кілька наборів — зупиняємо той, чий етап зараз на плашці
+    start := recruit["cur"] ? recruit["stages"][recruit["cur"]].start : ""
+    which := (RecruitMulti() && start != "") ? " " FormatTime(start, "HH:mm") : ""
     if (A_TickCount - recruit["stopArmedAt"] < 3000) {
         recruit["stopArmedAt"] := 0
-        StopRecruitment("Набір зупинено.")
+        if (which != "")
+            StopRecruitRun(start, "Набір" which " зупинено.")
+        else
+            StopRecruitment("Набір зупинено.")
         return
     }
     recruit["stopArmedAt"] := A_TickCount
-    RecruitMsg(Cfg("Recruitment.stop_hotkey") " ще раз — зупинити набір", 3000)
+    RecruitMsg(Cfg("Recruitment.stop_hotkey") " ще раз — зупинити набір" which, 3000)
 }
 
 ; ---------------------------------------------------------------------
@@ -465,7 +615,7 @@ AdvanceRecruit() {
     SaveRecruitState()
     if !recruit["cur"] {
         recruit["doneAt"] := A_TickCount
-        try FileDelete(RecruitStateFile)
+        ClearRecruitState()
     }
     RecruitTabRefresh()
     RecruitTick()
@@ -476,10 +626,13 @@ RecruitExtraStep(step, st) {
     global recruit
     if (step.action != "screenshot") || !CfgBool("Recruitment.screenshots")
         return true
-    folder := RecruitFolder()
+    run := RecruitRunOf(st.start)
+    if !run
+        return true
+    folder := RecruitFolder(st.start)
     try DirCreate(folder)
-    recruit["shot"] += 1
-    shotFile := folder "\" recruit["shot"] " " StrReplace(st.wave != "" ? st.wave : FormatTime(, "HH:mm"), ":", "-") ".png"
+    run.shot += 1
+    shotFile := folder "\" run.shot " " StrReplace(st.wave != "" ? st.wave : FormatTime(, "HH:mm"), ":", "-") ".png"
     g := recruit["gui"]
     if IsObject(g)
         try g.Hide()          ; плашку на скріні не треба
@@ -544,8 +697,8 @@ FmtUntil(t) {
 ;                       ПЛАШКА ПОВЕРХ ГРИ
 ; ---------------------------------------------------------------------
 ; Два рядки, нічого зайвого:
-;   Перевірка хвилі · 19:55
-;   через 12:34              ← або  "F9 — надіслати" (блимає), або підказка
+;   Перевірка хвилі
+;   через 12:34 (19:55)      ← або  "F9 — надіслати" (блимає), або підказка
 RecruitMsg(text, ms) {
     global recruit
     recruit["msg"] := text
@@ -571,6 +724,7 @@ CreateRecruitOverlay() {
     g.GetPos(, , &gw, &gh)
     g.Move(x != "" ? x : A_ScreenWidth - gw - 20, y != "" ? y : Round(A_ScreenHeight * 0.30))
     WinSetTransparent(215, g)
+    try DllCall("SetWindowDisplayAffinity", "Ptr", g.Hwnd, "UInt", 0x11)   ; не потрапляти в OBS/скріни
 }
 
 DestroyRecruitOverlay() {
@@ -618,17 +772,17 @@ RecruitTick() {
 
     if !recruit["cur"] {
         SetIfChanged(c["l1"], "✔ Набір завершено")
-        SetIfChanged(c["l2"], recruit["shot"] ? "Скрінів: " recruit["shot"] " — папка «Набори»" : "")
+        SetIfChanged(c["l2"], RecruitShotsTotal() ? "Скрінів: " RecruitShotsTotal() " — папка «Набори»" : "")
         SetColorIfChanged(c["l2"], "9A9A9A")
     } else {
         st := recruit["stages"][recruit["cur"]]
-        SetIfChanged(c["l1"], RecruitStageLabel(st) " · " FormatTime(st.time, "HH:mm"))
+        SetIfChanged(c["l1"], RecruitStageLabel(st, RecruitMulti()))
         secs := DateDiff(st.time, A_Now, "Seconds")
         if (msg != "") {
             SetIfChanged(c["l2"], msg)
             SetColorIfChanged(c["l2"], "7FB2FF")
         } else if (secs > 0) {
-            SetIfChanged(c["l2"], "через " FmtSecs(secs))
+            SetIfChanged(c["l2"], "через " FmtSecs(secs) " (" FormatTime(st.time, "HH:mm") ")")
             SetColorIfChanged(c["l2"], "9A9A9A")
         } else {
             if (recruit["alerted"] != recruit["cur"]) {
@@ -672,12 +826,16 @@ BuildRecruitPage(g) {
     ctrls.Push(status)
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
-    ; кнопки: у режимі вибору видно лише "Почати", під час набору — решту
+    ; кнопки: у режимі вибору — "Почати" (і "Назад", коли додаємо ще набір),
+    ; під час набору — решта
+    pick := false                                      ; набір іде, а ми вибираємо ще один
     btnStart := AddBtn(g, "x16 y490 w170 h30", "▶ Почати набір", (*) => OnStart())
-    btnRun   := AddBtn(g, "x16 y490 w140 h30", "⚡ Виконати етап", (*) => RunRecruitStageFromTab(g))
-    btnSkip  := AddBtn(g, "x162 y490 w120 h30", "⏭ Пропустити", (*) => SkipRecruitStage())
-    btnStop  := AddBtn(g, "x288 y490 w120 h30", "⏹ Зупинити", (*) => OnStop())
-    ctrls.Push(btnStart, btnRun, btnSkip, btnStop)
+    btnBack  := AddBtn(g, "x192 y490 w120 h30", "↩ Назад", (*) => (pick := false, Update()))
+    btnRun   := AddBtn(g, "x16 y490 w112 h30", "⚡ Виконати", (*) => RunRecruitStageFromTab(g))
+    btnSkip  := AddBtn(g, "x134 y490 w100 h30", "⏭ Пропуск", (*) => SkipRecruitStage())
+    btnStop  := AddBtn(g, "x240 y490 w96 h30", "⏹ Стоп", (*) => OnStop())
+    btnAdd   := AddBtn(g, "x342 y490 w98 h30", "➕ Ще набір", (*) => (pick := true, Update()))
+    ctrls.Push(btnStart, btnBack, btnRun, btnSkip, btnStop, btnAdd)
 
     ; --- права колонка ---
     g.SetFont("s10 Bold cAFAFAF", "Segoe UI")
@@ -717,7 +875,10 @@ BuildRecruitPage(g) {
     FillOptions() {
         sel := lv.GetNext()
         selStart := (sel && sel <= options.Length) ? options[sel].start : ""
-        options := RecruitOptions()
+        options := []
+        for o in RecruitOptions()
+            if !recruit["active"] || RecruitConflict(o.start) = ""
+                options.Push(o)
         lv.Opt("-Redraw")
         lv.Delete()
         today := FormatTime(, "yyyyMMdd")
@@ -734,38 +895,54 @@ BuildRecruitPage(g) {
     FillStages() {
         lv.Opt("-Redraw")
         lv.Delete()
+        multi := RecruitMulti()
         for i, st in recruit["stages"] {
             s := (st.status = "done") ? "✔ готово" : (st.status = "skip") ? "⏭ пропущено"
                : (i = recruit["cur"]) ? "▶ " FmtUntil(st.time) : ""
-            lv.Add(i = recruit["cur"] ? "Select" : "", FormatTime(st.time, "HH:mm"), RecruitStageLabel(st), s)
+            lv.Add(i = recruit["cur"] ? "Select" : "", FormatTime(st.time, "HH:mm"), RecruitStageLabel(st, multi), s)
         }
         lv.Opt("+Redraw")
     }
 
     ; Перемальовує вкладку під поточний режим (вибір / набір іде).
     Update(*) {
-        active := recruit["active"]
-        title.Value := active ? "Набір " RecruitWavesText(recruit["start"], " · ") : "Обери набір — за часом перевірки хвилі"
-        lv.ModifyCol(1, active ? 52 : 86,  active ? "Час" : "Перевірка")
-        lv.ModifyCol(2, active ? 236 : 190, active ? "Етап" : "Хвилі /gov")
-        lv.ModifyCol(3, active ? 112 : 124, active ? "" : "")
-        if active
+        if !recruit["active"]
+            pick := false
+        stages := recruit["active"] && !pick           ; показуємо етапи (інакше — вибір набору)
+        if stages {
+            starts := ""
+            for r in recruit["runs"]
+                starts .= (starts != "" ? " · " : "") FormatTime(r.start, "HH:mm")
+            title.Value := RecruitMulti() ? "Набори: " starts : "Набір " RecruitWavesText(recruit["runs"][1].start, " · ")
+        } else
+            title.Value := pick ? "Ще набір — за часом перевірки хвилі" : "Обери набір — за часом перевірки хвилі"
+        lv.ModifyCol(1, stages ? 52 : 86,  stages ? "Час" : "Перевірка")
+        lv.ModifyCol(2, stages ? 236 : 190, stages ? "Етап" : "Хвилі /gov")
+        lv.ModifyCol(3, stages ? 112 : 124, "")
+        if stages
             FillStages()
         else
             FillOptions()
-        status.Value := active
-            ? (recruit["cur"] ? "У грі: " Cfg("Recruitment.hotkey") " — виконати етап, коли настане час." : "Набір завершено.")
-              . (recruit["shot"] ? "  Скрінів: " recruit["shot"] "." : "")
-            : "Перевірка — за " RecruitRequestBefore() " хв до 1-ї хвилі. Подвійний клік або «Почати набір»."
+        shots := RecruitShotsTotal()
+        if stages
+            status.Value := (recruit["cur"] ? "У грі: " Cfg("Recruitment.hotkey") " — виконати етап, коли настане час." : "Набір завершено.")
+                          . (shots ? "  Скрінів: " shots "." : "") "`n«➕ Ще набір» — додати наступний, поки йде цей."
+        else if pick
+            status.Value := options.Length ? "Лише ті, чиї хвилі не перетинаються з поточним. Етапи підуть в одну чергу."
+                                           : "Немає вільного часу на 4 год уперед — хвилі перетинаються з поточним набором."
+        else
+            status.Value := "Перевірка — за " RecruitRequestBefore() " хв до 1-ї хвилі. Подвійний клік або «Почати набір»."
         if (mainWin && mainWin["page"] = "recruit") {
-            btnStart.Visible := !active
-            btnRun.Visible := btnSkip.Visible := btnStop.Visible := active
+            btnStart.Visible := !stages
+            btnStart.Value := pick ? "▶ Додати набір" : "▶ Почати набір"
+            btnBack.Visible := pick
+            btnRun.Visible := btnSkip.Visible := btnStop.Visible := btnAdd.Visible := stages
         }
         UpdateLen()
     }
 
     UpdateLen(*) {
-        start := recruit["active"] ? recruit["start"] : (options.Length ? options[1].start : RecruitOptions()[1].start)
+        start := (recruit["active"] && !pick) ? recruit["runs"][1].start : (options.Length ? options[1].start : RecruitOptions()[1].start)
         chk := RecruitCheckTexts(start, Trim(RegExReplace(eReq.Value, "\R", " ")))
         limit := RecruitChatLimit()
         ok := chk.maxLen <= limit
@@ -774,24 +951,37 @@ BuildRecruitPage(g) {
     }
 
     OnStart(*) {
-        if recruit["active"]
+        if recruit["active"] && !pick
             return
         row := lv.GetNext()
         if !row || row > options.Length
             return
         o := options[row]
         err := StartRecruitment(o.start)
-        if (err != "")
+        if (err != "") {
             MsgBox(err, "LSPD Binder — набір", "Icon! Owner" g.Hwnd)
+            return
+        }
+        pick := false
+        Update()
     }
 
+    ; Кілька наборів — зупиняємо той, чий етап виділено у списку (або поточний).
     OnStop() {
-        if MsgBox("Зупинити набір " RecruitWavesText(recruit["start"], " · ") "?", "LSPD Binder", "YesNo Icon? Owner" g.Hwnd) = "Yes"
-            StopRecruitment("Набір зупинено.")
+        row := lv.GetNext()
+        if !row || row > recruit["stages"].Length
+            row := recruit["cur"]
+        start := row ? recruit["stages"][row].start : recruit["runs"][1].start
+        if MsgBox("Зупинити набір " RecruitWavesText(start, " · ") "?", "LSPD Binder", "YesNo Icon? Owner" g.Hwnd) = "Yes"
+            StopRecruitRun(start, "Набір " FormatTime(start, "HH:mm") " зупинено.")
     }
 
     OpenShots() {
-        d := (recruit["active"] && recruit["shot"]) ? RecruitFolder() : RecruitShotsDir()
+        last := 0
+        for r in recruit["runs"]
+            if r.shot
+                last := r
+        d := last ? RecruitFolder(last.start) : RecruitShotsDir()
         try DirCreate(d)
         Run('explorer.exe "' d '"')
     }

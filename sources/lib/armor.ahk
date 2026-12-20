@@ -28,7 +28,9 @@
 ARMOR_TRAY := "Підсвічувати слабкий бронік"
 
 ; Геометрія інтерфейсу Quant RP для 1920x1080
-ARMOR_BAR    := { x1: 166, x2: 298, yTop: 861, yBot: 872, yText: 866 }   ; рядок броніка (правий)
+ARMOR_BAR    := { x1: 166, x2: 298, yTop: 861, yBot: 873, yCheck: 871, yText: 867 }   ; рядок броніка (правий)
+; yTop — верхній ряд пікселів смуги: цифри його не зачіпають, по ньому й міряємо.
+; yCheck — нижній ряд для перевірки, що це справді смуга; yText — ряд через цифри.
 ARMOR_HP_BAR := { x1: 29,  x2: 162 }                                     ; рядок HP (лівий) — для перевірки
 ARMOR_CD     := { x1: 480, x2: 1440, y1: 1004, y2: 1044 }                ; ряд іконок КД унизу по центру
 
@@ -179,8 +181,11 @@ class ScreenGrab {
 
 PxMax(c) => Max((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
 PxMin(c) => Min((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
-PxFill(c) => PxMax(c) < 40                                   ; чорна (заповнена) частина смуги
-PxEmpty(c) => PxMax(c) - PxMin(c) <= 30 && PxMax(c) < 200    ; сіра (порожня) частина
+; Кольори смуги в нашому редуксі суцільні: заповнена частина чиста чорна (000000),
+; порожня — рівний сірий 4B4B4B. Інші відтінки (меню, затемнення, анімація
+; появи HUD) не рахуються — так рамка не спалахує, коли мінімапу сховано.
+PxFill(c) => PxMax(c) <= 20                                          ; чорна (заповнена) частина
+PxEmpty(c) => PxMin(c) >= 0x3C && PxMax(c) <= 0x5A && PxMax(c) - PxMin(c) <= 14   ; сіра (порожня)
 
 ; Довжина чорної частини рядка (у пікселях) на рядку y, або -1, якщо це не схоже на смугу.
 ; Поверх рядка можуть бути іконки (напр. помаранчеві "люди" біля мінімапи):
@@ -210,14 +215,17 @@ ArmorBarFill(g, x1, x2, y) {
 ArmorReadBar(g) {
     b := ARMOR_BAR, hp := ARMOR_HP_BAR
     ; рядок HP має бути на місці (смуга + білі цифри), інакше HUD сховано
-    if (ArmorBarFill(g, hp.x1, hp.x2, b.yTop) < 0 && ArmorBarFill(g, hp.x1, hp.x2, b.yBot) < 0)
+    if (ArmorBarFill(g, hp.x1, hp.x2, b.yTop) < 0 && ArmorBarFill(g, hp.x1, hp.x2, b.yCheck) < 0)
         || (ArmorWhiteCount(g, hp.x1 + 24, hp.x2 - 24, b.yText) < 2)
         return -1
-    top := ArmorBarFill(g, b.x1, b.x2, b.yTop)
-    bot := ArmorBarFill(g, b.x1, b.x2, b.yBot)
-    if (top < 0 && bot < 0)
+    ; у рядку броніка теж мають бути білі цифри (навіть без броніка там "0")
+    if ArmorWhiteCount(g, b.x1 + 24, b.x2 - 24, b.yText) < 2
         return -1
-    return Round(Max(top, bot) / (b.x2 - b.x1 + 1) * 100)
+    ; міряємо по верхньому ряду; нижній — лише перевірка, що це смуга
+    top := ArmorBarFill(g, b.x1, b.x2, b.yTop)
+    if (top < 0) || (ArmorBarFill(g, b.x1, b.x2, b.yCheck) < 0)
+        return -1
+    return Round(top / (b.x2 - b.x1 + 1) * 100)
 }
 
 ArmorWhiteCount(g, x1, x2, y) {
@@ -346,11 +354,12 @@ ArmorRender(now) {
         return
     }
     k := ArmorStrength(now)
-    armor["phaseStd"] := Mod(armor["phaseStd"] + dt / 1100, 1)          ; звичайне: плавно, ~1 раз/с
+    armor["phaseStd"] := Mod(armor["phaseStd"] + dt / 750, 1)           ; звичайне: ~1,3 раза/с
     armor["phaseStrong"] := Mod(armor["phaseStrong"] + dt / 240, 1)     ; сильне: різко, ~4 рази/с
-    aStd := 60 + 180 * (0.5 - 0.5 * Cos(2 * 3.14159265 * armor["phaseStd"]))
+    w := 0.5 - 0.5 * Cos(2 * 3.14159265 * armor["phaseStd"])
+    aStd := 25 + 230 * Sqrt(w)                                          ; довше яскраве, коротке згасання
     aStrong := armor["phaseStrong"] < 0.5 ? 255 : 0
-    ArmorFrameSet(k > 0.35 ? "FFD23A" : "FF3B30", Round(aStd * (1 - k) + aStrong * k))
+    ArmorFrameSet(k > 0.35 ? "FFD23A" : "FF2A1F", Round(aStd * (1 - k) + aStrong * k))
 }
 
 ; ---------------------------------------------------------------------
@@ -358,18 +367,18 @@ ArmorRender(now) {
 ; ---------------------------------------------------------------------
 ArmorFrameCreate() {
     global armor
-    b := ARMOR_BAR, pad := 4, t := 3
+    b := ARMOR_BAR, pad := 4, t := 4
     x := b.x1 - pad, y := b.yTop - pad
     w := (b.x2 - b.x1 + 1) + 2 * pad, h := (b.yBot - b.yTop + 1) + 2 * pad
     g := Gui("-Caption +AlwaysOnTop +ToolWindow -DPIScale +E0x20 +E0x08000000")   ; клік крізь, без фокусу
-    g.BackColor := "FF3B30"
+    g.BackColor := "FF2A1F"
     g.Show("Hide x" x " y" y " w" w " h" h)
     ArmorExcludeFromCapture(g)
     ; прямокутник з дірою всередині — лишається тільки рамка
     WinSetRegion("0-0 " w "-0 " w "-" h " 0-" h " 0-0 "
                . t "-" t " " (w - t) "-" t " " (w - t) "-" (h - t) " " t "-" (h - t) " " t "-" t, g)
     WinSetTransparent(0, g)
-    armor["gui"] := g, armor["alpha"] := 0, armor["color"] := "FF3B30"
+    armor["gui"] := g, armor["alpha"] := 0, armor["color"] := "FF2A1F"
 }
 
 ; Вікно не потрапляє у знімки екрана: ні в наш (інакше рамка збиває

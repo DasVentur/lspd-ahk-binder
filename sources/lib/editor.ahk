@@ -116,7 +116,7 @@ EditorRefreshList(ctx) {
                 else if (s.action = "wait")
                     desc .= "WAIT(" s.value "ms) "
                 else if (s.action = "timer")
-                    desc .= "⏱ " s.value " " s.name " | "
+                    desc .= "⏱ " Trim(s.value " " s.name) " | "
             }
             desc := RTrim(desc, " |")
             lv.Add(b.enabled ? "Check" : "", b.key, name, "Дія", desc)
@@ -151,7 +151,7 @@ EditorParseSteps(rawText, &outCooldown, &outSteps) {
             outSteps.Push({ action: "text", value: m[1] })
         else if RegExMatch(t, "i)^WAIT\s+(\d+)$", &m)
             outSteps.Push({ action: "wait", value: Integer(m[1]) })
-        else if RegExMatch(t, 'i)^TIMER\s+(\d+(?::\d{1,2}){0,2})\s*(?:"(.*)")?$', &m)
+        else if RegExMatch(t, 'i)^(?:TIMER|PAUSE)(?:\s+(\d+(?::\d{1,2}){0,2}))?\s*(?:"(.*)")?$', &m)
             outSteps.Push({ action: "timer", value: m[1], name: m[2] })
     }
 }
@@ -168,7 +168,7 @@ EditorStepsToText(b) {
         else if (s.action = "wait")
             t .= "WAIT " s.value "`n"
         else if (s.action = "timer")
-            t .= "TIMER " s.value (s.name != "" ? " `"" s.name "`"" : "") "`n"
+            t .= "TIMER" (s.value != "" ? " " s.value : "") (s.name != "" ? " `"" s.name "`"" : "") "`n"
     }
     return t
 }
@@ -391,7 +391,67 @@ EditorDragDrop(ctx, ctrl, lParam) {
 ; ---------------------------------------------------------------------
 ;                ДІАЛОГИ "ДОДАТИ" / "РЕДАГУВАТИ" БІНД
 ; ---------------------------------------------------------------------
-STEPS_HINT := "Кроки: KEY Ctrl+V / TEXT `"...`" / WAIT мс / TIMER 5:00 `"Назва`" (таймер на екрані) / (кд_мс).`nУ TEXT: {name} {badge} {dept} {rank} {discord} {date} {time} {timesec} {datetime} {weekday}:"
+; Підпис "Кроки:" + кнопка "i", що показує/ховає довідку по кроках і змінних.
+; Повертає [підпис, кнопка] (щоб діалог "Додати" міг їх ховати).
+AddStepsLabel(win, x, y) {
+    lbl := win.Add("Text", "x" x " y" (y + 3) " w400", "Кроки бінду:")
+    btn := AddBtn(win, "x" (x + 476) " y" y " w24 h22", "i", (*) => ToggleStepsHelp(win))
+    return [lbl, btn]
+}
+
+; Вікно-довідка праворуч від діалогу. Значення змінних — живі (з профілю).
+ToggleStepsHelp(owner) {
+    static helps := Map()
+    if helps.Has(owner.Hwnd) {
+        alive := false
+        try alive := WinExist("ahk_id " helps[owner.Hwnd].Hwnd)
+        try helps[owner.Hwnd].Destroy()
+        helps.Delete(owner.Hwnd)
+        if alive
+            return
+    }
+    h := Gui("+Owner" owner.Hwnd " +ToolWindow -MinimizeBox", "Кроки і змінні")
+    SetDarkMode(h.Hwnd)
+    h.BackColor := "191919"
+    h.MarginX := 14, h.MarginY := 12
+    h.OnEvent("Close", (*) => (helps.Delete(owner.Hwnd), 0))
+    h.OnEvent("Escape", (g) => (helps.Delete(owner.Hwnd), g.Destroy()))
+    q := Chr(34)
+    h.SetFont("s10 Bold cAFAFAF", "Segoe UI")
+    h.Add("Text", "", "Кроки (кожен з нового рядка)")
+    h.SetFont("s9 Norm cCFCFCF", "Consolas")
+    h.Add("Text", "y+6",
+          "(3000)               КД бінду в мс — першим рядком (замовч. 1000)`n"
+        . "KEY Enter            натиснути клавішу: KEY T, KEY Ctrl+V, KEY Alt+F4`n"
+        . "TEXT " q "текст" q "          вставити текст (зі змінними, див. нижче)`n"
+        . "WAIT 500             пауза в мілісекундах`n"
+        . "TIMER 5:00 " q "Назва" q "   таймер на екрані: 90 / 5:00 / 1:00:00`n"
+        . "TIMER " q "Назва" q "        без часу — просто чекати")
+    h.SetFont("s9 Norm c888888", "Segoe UI")
+    tk := Trim(Cfg("General.timer_hotkey"))
+    tk := (tk != "") ? tk : "(не задана — вкладка «Загальне»)"
+    h.Add("Text", "y+6 w560", "Якщо після TIMER є ще кроки — вони чекають. Клавіша таймерів (зараз: " tk ") — далі,`n"
+        . "будь-коли, не обов'язково чекати нуля. Shift + вона — стоп (решта кроків не виконується)`n"
+        . "або меню, якщо таймерів кілька. Поки бінд чекає, інші бінди працюють.")
+    h.SetFont("s10 Bold cAFAFAF", "Segoe UI")
+    h.Add("Text", "y+12", "Змінні в TEXT (і в назвах TIMER)")
+    h.SetFont("s9 Norm cCFCFCF", "Consolas")
+    vars := ["{name}", "{badge}", "{dept}", "{rank}", "{discord}", "{date}", "{time}", "{timesec}", "{datetime}", "{weekday}"]
+    txt := ""
+    for v in vars {
+        val := ExpandVars(v)
+        txt .= Format("{:-12}", v) (val != "" ? val : "— (заповни у «Профіль»)") "`n"
+    }
+    h.Add("Text", "y+6", RTrim(txt, "`n"))
+    h.SetFont("s9 Norm c888888", "Segoe UI")
+    h.Add("Text", "y+6 w560", "Профіль — вкладка «Профіль». Esc або «i» ще раз — закрити.")
+    owner.GetPos(&ox, &oy, &ow)
+    h.Show("Hide AutoSize")
+    h.GetPos(, , &hw)
+    hx := (ox + ow + 6 + hw <= A_ScreenWidth) ? ox + ow + 6 : Max(0, ox - hw - 6)
+    h.Show("x" hx " y" oy " NA")
+    helps[owner.Hwnd] := h
+}
 
 EditorEditActionOk(ctx, bindIdx, win, nameEdit, keyEdit, nativeCb, stepsBox, *) {
     newKey := (nativeCb.Value ? "~" : "") Trim(keyEdit.Value)
@@ -458,8 +518,8 @@ EditorOpenEdit(ctx, bindIdx) {
     nameEdit := hdr[1], keyEdit := hdr[2], nativeCb := hdr[3]
 
     if (b.type = "action") {
-        win.Add("Text", "x12 y60 w500", STEPS_HINT)
-        stepsBox := win.Add("Edit", "x12 y96 w500 h200 +Multi Background333333 cAFAFAF", EditorStepsToText(b))
+        AddStepsLabel(win, 12, 62)
+        stepsBox := win.Add("Edit", "x12 y90 w500 h206 +Multi Background333333 cAFAFAF", EditorStepsToText(b))
         AddBtn(win, "x12 y308 w100 h28", "✔ Зберегти", EditorEditActionOk.Bind(ctx, bindIdx, win, nameEdit, keyEdit, nativeCb, stepsBox))
         AddBtn(win, "x122 y308 w100 h28", "❌ Скасувати", (*) => win.Destroy())
     } else {
@@ -488,8 +548,8 @@ EditorOpenAdd(ctx) {
     typeDD := win.Add("DropDownList", "x12 y80 w150 Background333333 cAFAFAF", ["Дія (текст/клавіші)", "Картинка (IMG)"])
     typeDD.Value := 1
 
-    lblSteps := win.Add("Text", "x12 y114 w500", STEPS_HINT)
-    stepsBox := win.Add("Edit", "x12 y150 w500 h150 +Multi Background333333 cAFAFAF", "(1000)`nKEY T`nTEXT `"/me текст тут`"`nKEY Enter")
+    lblSteps := AddStepsLabel(win, 12, 114)
+    stepsBox := win.Add("Edit", "x12 y142 w500 h158 +Multi Background333333 cAFAFAF", "(1000)`nKEY T`nTEXT `"/me текст тут`"`nKEY Enter")
 
     lblUrl := win.Add("Text",  "x12 y114",  "Посилання на зображення:")
     urlEdit := win.Add("Edit", "x12 y132 w500 Background333333 cAFAFAF", "https://")
@@ -506,7 +566,7 @@ EditorOpenAdd(ctx) {
     for c in imgCtrls
         c.Visible := false
 
-    typeDD.OnEvent("Change", (dd, *) => EditorAddTypeChange(dd.Value = 2, [lblSteps, stepsBox], imgCtrls))
+    typeDD.OnEvent("Change", (dd, *) => EditorAddTypeChange(dd.Value = 2, [lblSteps[1], lblSteps[2], stepsBox], imgCtrls))
 
     AddBtn(win, "x12 y312 w100 h28", "✔ Зберегти", EditorAddOk.Bind(ctx, win, nameEdit, keyEdit, nativeCb, typeDD, stepsBox, urlEdit, xEdit, yEdit, opEdit, scEdit))
     AddBtn(win, "x122 y312 w100 h28", "❌ Скасувати", (*) => win.Destroy())

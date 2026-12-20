@@ -43,7 +43,7 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page1Ctrls.Push(helpGui.Add("Text", "x20 y228 w340", "Формат запису в binds.txt:"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Courier New")
-    page1Ctrls.Push(helpGui.Add("Text", "x20 y244 w340", "[клавіша] Назва (опц.)`n(кд_мс)            `; кд за замовч. 1000 мс`nKEY назва_клавіші  `; скрипт тисне клавішу`nTEXT " Chr(34) "текст" Chr(34) "      `; вставляє текст`nWAIT мілісекунди   `; пауза між кроками`nTIMER 5:00 " Chr(34) "Назва" Chr(34) "  `; таймер на екрані"))
+    page1Ctrls.Push(helpGui.Add("Text", "x20 y244 w340", "[клавіша] Назва (опц.)`n(кд_мс)            `; кд за замовч. 1000 мс`nKEY назва_клавіші  `; скрипт тисне клавішу`nTEXT " Chr(34) "текст" Chr(34) "      `; вставляє текст`nWAIT мілісекунди   `; пауза між кроками`nTIMER 5:00 " Chr(34) "Назва" Chr(34) "  `; таймер; кроки після — по клавіші"))
 
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
     page1Ctrls.Push(helpGui.Add("Text", "x380 y228 w320", "Приклад (складний):"))
@@ -128,21 +128,21 @@ OpenHelpWindow(*) {
     helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y480", "📝  Кадрові звіти та «ялинки»"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y500 w680", "У Discord: Ctrl + `; (Ctrl + Ж) → меню твоїх шаблонів → цифра. Шаблонів скільки завгодно (прийняття, підвищення,`nзвільнення, догани...), у меню — перші 10. Змінні: {cursor} — курсор, {sign} — підпис, {link} — скопійоване посилання.`nРедагуються у вкладці «Кадрові звіти» (файл config\reports.txt). «Ялинки»: права Alt + Б → «, права Alt + Ю → »."))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y500 w680", "У Discord: Ctrl + `; (Ctrl + Ж) → меню твоїх шаблонів → цифра. Шаблонів скільки завгодно (прийняття, підвищення,`nзвільнення, догани...), у меню — перші 10. Змінні: {cursor} — курсор, {sign} — підпис, {link} — скопійоване посилання.`nРедагуються у вкладці «Кадрові звіти» (файл config\reports.txt). «Звіт про набір» сам підставить хвилі, дату, прийнятих і скріни. «Ялинки»: права Alt + Б → «, права Alt + Ю → »."))
 
     page3Ctrls.Push(helpGui.Add("Text", "x20 y560 w680 h1 0x10"))
 
     helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
     page3Ctrls.Push(helpGui.Add("Text", "x20 y570", "📢  Набір через державну хвилю"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y590 w680", "Вкладка «Набір»: обери набір зі списку (за часом перевірки хвилі, на 4 год уперед) → «Почати набір». Хвиль завжди 3.`nПоверх гри — плашка з відліком. F9 — виконати етап, Shift+F9 — пропустити, Ctrl+F9 двічі — стоп (клавіші міняються у вкладці).`nПісля кожного /gov — скрін у папку «Набори». Тексти етапів — config\recruitment.txt."))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y590 w680", "Вкладка «Набір»: обери набір зі списку (за часом перевірки хвилі, на 4 год уперед) → «Почати набір». Хвиль завжди 3.`nПоверх гри — плашка з відліком. F9 — виконати етап, Shift+F9 — пропустити, Ctrl+F9 двічі — стоп (клавіші міняються у вкладці).`nПоки йде набір, «➕ Ще набір» — додати наступний: етапи йдуть в одній черзі. Скріни після /gov — у папку «Набори».`nТексти етапів — config\recruitment.txt."))
 
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y650 w680 h1 0x10"))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y666 w680 h1 0x10"))
 
     helpGui.SetFont("s10 Bold cAFAFAF", "Segoe UI")
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y660", "🦺  Бронежилет"))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y676", "🦺  Бронежилет"))
     helpGui.SetFont("s9 Norm cAFAFAF", "Segoe UI")
-    page3Ctrls.Push(helpGui.Add("Text", "x20 y680 w680", "Лише на зміні: коли рядки над мінімапою видно і бронік нижче порогу (або не вдягнутий) — рамка навколо правого рядка. КД на вдягання —`nгорить рівно, після КД перші секунди мигає сильно, далі — звично. Увімкнення, поріг (80) і клавіша вкл/викл — «Загальне»."))
+    page3Ctrls.Push(helpGui.Add("Text", "x20 y696 w680", "Лише на зміні: коли рядки над мінімапою видно і бронік нижче порогу (або не вдягнутий) — рамка навколо правого рядка. КД на вдягання —`nгорить рівно, після КД перші секунди мигає сильно, далі — звично. Увімкнення, поріг (80) і клавіша вкл/викл — «Загальне»."))
 
     ; ================= НАВІГАЦІЯ =================
     helpGui.SetFont("s9 Bold cAFAFAF", "Segoe UI")

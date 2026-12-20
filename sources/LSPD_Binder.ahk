@@ -92,6 +92,8 @@ ApplyQuotes()
 ApplyHrReports()
 ApplyRecruitHotkeys()
 RestoreRecruitState()
+RestoreTimerState()
+SetTimer(BgAlertTick, 1000)   ; тихий звук, поки GTA не у фокусі (timers.ahk)
 
 if CfgBool("General.open_on_start")
     SetTimer(OpenMainWindow, -1)

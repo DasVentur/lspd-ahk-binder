@@ -11,6 +11,10 @@
 ;               (якщо в буфері щось інше — зникає разом із пробілом перед ним)
 ;   {clip}    — будь-який скопійований текст (теж зникає, якщо буфер порожній)
 ;   {date} {time} {name} {badge} {dept} {rank} {discord} — як у біндах
+;   {waves} {recruit_date} {accepted} {shots} — хвилі, дата, скільки прийнято
+;               і скріни набору. Якщо вони
+;               є в шаблоні, після цифри з'являється список наборів (з папки
+;               "Набори") — обираєш, про який звіт.
 ;
 ; Шаблони лежать у config\reports.txt — їх можна скільки завгодно
 ; (у меню — перші 10: цифри 1..9 і 0) і з будь-яким текстом: прийняття,
@@ -26,6 +30,12 @@ HR_MENU_MAX := 10
 hrReports := []      ; [{name, text}] — шаблони з reports.txt
 hrMenu := Map("gui", 0, "items", [], "win", 0)
 hrHotkeyNow := ""    ; зареєстрований зараз хоткей (щоб вимкнути при зміні)
+
+; Шаблон звіту про набір — один раз сам додається в reports.txt.
+HR_RECRUIT_NAME := "Звіт про набір"
+HR_RECRUIT_TEXT := "1. {sign}`n2. {waves} | {recruit_date}`n3. Прийнято у фракцію: {accepted}{cursor}{shots}"
+HR_ACCEPT_HOURS := 2           ; скільки годин від початку набору рахувати прийнятих
+HR_RECRUIT_DONE := "звіт.txt"   ; лежить у папці набору = звіт уже вставляли
 
 HR_NEW_TEMPLATE := "1. {cursor}`n2. `n3. `n4. {date}`n5. {sign}"
 
@@ -51,6 +61,10 @@ REPORTS_FILE_HEADER := "
 ;   {link}   — скопійоване посилання на повідомлення Discord
 ;   {clip}   — будь-який скопійований текст
 ;   {date} {time} {name} {badge} {dept} {rank} {discord} — як у біндах
+;   {waves} {recruit_date} — хвилі й дата набору (меню спитає, якого саме)
+;   {accepted} — скільки прийнято за цей набір: біндер рахує, скільки разів
+;              вставлено шаблон, чия назва починається з "Прийнято"
+;   {shots}  — прикріпити скріни цього набору
 ; Якщо {link} або {clip} нічого не дали, вони зникають разом із пробілом
 ; перед ними.
 ;
@@ -167,6 +181,7 @@ HrHotkeyCondition(*) {
 ApplyHrReports() {
     global hrHotkeyNow
     LoadHrReports()
+    AddRecruitTemplateOnce()
     HotIf(HrHotkeyCondition)
     if (hrHotkeyNow != "")
         try Hotkey(hrHotkeyNow, ToggleHrMenu, "Off")
@@ -185,6 +200,32 @@ ApplyHrReports() {
     HotIf()
     if !CfgBool("HrReports.enabled")
         CloseHrMenu()
+}
+
+; Для reports.txt з попередніх версій. Видалив шаблон — назад не з'явиться.
+; recruit_template: 0 — ще не додавали, 1 — додано без {accepted}, 2 — готово.
+AddRecruitTemplateOnce() {
+    global hrReports
+    AcceptedSince()                      ; починаємо рахувати прийнятих
+    ver := SafeInt(Cfg("HrReports.recruit_template"), 0)
+    if (ver >= 2)
+        return
+    list := CloneReports(hrReports)
+    found := changed := false
+    for r in list
+        if NeedsRecruit(r.text) {
+            found := true
+            if !InStr(r.text, "{accepted}") && InStr(r.text, "Прийнято у фракцію: {cursor}") {
+                r.text := StrReplace(r.text, "Прийнято у фракцію: {cursor}", "Прийнято у фракцію: {accepted}{cursor}")
+                changed := true
+            }
+        }
+    if !found && (ver = 0) {
+        list.Push({ name: HR_RECRUIT_NAME, text: HR_RECRUIT_TEXT })
+        changed := true
+    }
+    if !changed || SaveHrReportsFile(list)
+        SetCfg("HrReports.recruit_template", 2)
 }
 
 SetHrReports(on) {
@@ -244,16 +285,24 @@ ToggleHrMenu(*) {
         return
     }
     items := [], labels := []
-    for idx, r in hrReports {
-        if (idx > HR_MENU_MAX)
+    for r in hrReports {
+        if (A_Index > HR_MENU_MAX)
             break
         items.Push(r)
-        labels.Push("[" (idx = 10 ? 0 : idx) "] | " r.name)
+        labels.Push(r.name)
     }
+    OpenHrMenu(items, labels)
+}
+
+OpenHrMenu(items, labels) {
+    global hrMenu
+    rows := []
+    for i, label in labels
+        rows.Push("[" (i = 10 ? 0 : i) "] | " label)
     hrMenu["items"] := items
     hrMenu["win"] := WinExist("A")
     ; меню не забирає фокус — вставка піде туди, де ти друкував
-    hrMenu["gui"] := ShowChoiceMenu(labels, 235, RunHrMenuItem)
+    hrMenu["gui"] := ShowChoiceMenu(rows, 235, RunHrMenuItem)
     SetTimer(HrMenuWatchFocus, 100)
 }
 
@@ -279,9 +328,141 @@ RunHrMenuItem(idx) {
         return
     r := hrMenu["items"][idx]
     CloseHrMenu()
+    if r.HasOwnProp("run") {                  ; другий крок: обрали набір
+        InsertRecruitReport(r.text, r.run)
+        return
+    }
+    if NeedsRecruit(r.text) {
+        OpenRecruitChoice(r.text)
+        return
+    }
     res := ExpandReport(r.text, A_Clipboard)
     PasteHidden(res.text)
     MoveCaretToMarker(res)
+    if RegExMatch(Trim(r.name), "i)^Прийнято")
+        LogAccepted()
+}
+
+; ---------------------------------------------------------------------
+;                       ПІДРАХУНОК ПРИЙНЯТИХ
+; ---------------------------------------------------------------------
+; settings.ini → [AcceptState]: since — відколи рахуємо, times — коли
+; вставляли шаблон "Прийнято..." (через кому, останні 200).
+LogAccepted() {
+    static last := -60000
+    if (A_TickCount - last < 10000)      ; повторна вставка того самого звіту
+        return
+    last := A_TickCount
+    times := AcceptedTimes()
+    times.Push(A_Now)
+    while (times.Length > 200)
+        times.RemoveAt(1)
+    s := ""
+    for t in times
+        s .= (s != "" ? "," : "") t
+    WriteStateSection("AcceptState", "since=" AcceptedSince() "`ntimes=" s)
+}
+
+AcceptedTimes() {
+    s := ReadState("AcceptState", "times")
+    return (s = "") ? [] : StrSplit(s, ",")
+}
+
+AcceptedSince() {
+    s := ReadState("AcceptState", "since")
+    if (s = "") {
+        s := A_Now
+        WriteStateSection("AcceptState", "since=" s "`ntimes=")
+    }
+    return s
+}
+
+; Прийняті від початку набору до початку наступного, але не довше HR_ACCEPT_HOURS.
+; "" — набір почався раніше, ніж біндер навчився рахувати.
+CountAccepted(start, nextStart := "") {
+    if (DateDiff(start, AcceptedSince(), "Seconds") < 0)
+        return ""
+    till := DateAdd(start, HR_ACCEPT_HOURS, "Hours")
+    if (nextStart != "") && (DateDiff(nextStart, till, "Seconds") < 0)
+        till := nextStart
+    n := 0
+    for t in AcceptedTimes()
+        if (DateDiff(t, start, "Seconds") >= 0) && (DateDiff(t, till, "Seconds") < 0)
+            n += 1
+    return n
+}
+
+; ---------------------------------------------------------------------
+;                         ЗВІТ ПРО НАБІР
+; ---------------------------------------------------------------------
+NeedsRecruit(tpl) {
+    return InStr(tpl, "{waves}") || InStr(tpl, "{recruit_date}")
+        || InStr(tpl, "{accepted}") || InStr(tpl, "{shots}")
+}
+
+; Останні набори з папки "Набори", найновіший — перший:
+; [{start, folder, files, accepted, done}]
+RecentRecruits(limit := HR_MENU_MAX) {
+    names := ""
+    Loop Files, RecruitShotsDir() "\*", "D"
+        if RegExMatch(A_LoopFileName, "^\d{4}-\d\d-\d\d \d\d-\d\d$")
+            names .= (names != "" ? "`n" : "") A_LoopFileName
+    list := []
+    if (names = "")
+        return list
+    for name in StrSplit(Sort(names, "R"), "`n") {
+        if (A_Index > limit)
+            break
+        folder := RecruitShotsDir() "\" name
+        files := ""
+        Loop Files, folder "\*.png"
+            files .= (files != "" ? "`n" : "") A_LoopFileFullPath
+        start := RegExReplace(name, "\D") "00"
+        list.Push({ start: start, folder: folder
+                  , accepted: CountAccepted(start, list.Length ? list[list.Length].start : "")
+                  , files: files = "" ? [] : StrSplit(Sort(files), "`n")
+                  , done: FileExist(folder "\" HR_RECRUIT_DONE) != "" })
+    }
+    return list
+}
+
+OpenRecruitChoice(tpl) {
+    runs := RecentRecruits()
+    if !runs.Length {
+        TrayTip("У папці «Набори» ще немає жодного набору.", "LSPD Binder")
+        return
+    }
+    items := [], labels := []
+    for run in runs {
+        items.Push({ text: tpl, run: run })
+        labels.Push(FormatTime(run.start, "dd.MM") " — " RecruitWavesText(run.start)
+                  . "  (скрінів: " run.files.Length (run.accepted != "" ? ", прийнято: " run.accepted : "") ")" (run.done ? "  ✔" : ""))
+    }
+    OpenHrMenu(items, labels)
+}
+
+; Вставляє текст і прикріплює скріни. Надсилаєш сам — Enter не тиснеться.
+InsertRecruitReport(tpl, run) {
+    win := WinExist("A")
+    res := ExpandReport(tpl, A_Clipboard, , run)
+    saved := ClipboardAll()
+    try {
+        if !SetClipboardHidden(res.text)
+            return
+        Send("^v")
+        Sleep(300)
+        MoveCaretToMarker(res)
+        if InStr(tpl, "{shots}") && run.files.Length {
+            if (WinExist("A") != win) || !SetClipboardFiles(run.files) {
+                TrayTip("Скріни не прикріпились — вони в папці набору.", "LSPD Binder")
+                return
+            }
+            Send("^v")
+            Sleep(800)                   ; Discord має встигнути забрати список файлів
+        }
+        try FileOpen(run.folder "\" HR_RECRUIT_DONE, "w", "UTF-8").Write(res.text)
+    } finally
+        A_Clipboard := saved
 }
 
 ; ---------------------------------------------------------------------
@@ -290,7 +471,8 @@ RunHrMenuItem(idx) {
 ; Повертає {text, before, after}: before/after — кількість символів до і
 ; після місця {cursor} (0/0, якщо маркера немає).
 ; sign — щоб вкладка могла показати перегляд ще не збереженого підпису.
-ExpandReport(tpl, clip := "", sign := "") {
+; run — набір для {waves} {recruit_date} (див. RecentRecruits).
+ExpandReport(tpl, clip := "", sign := "", run := 0) {
     if (sign = "")
         sign := Cfg("HrReports.sign")
     clip := Trim(clip)
@@ -299,6 +481,12 @@ ExpandReport(tpl, clip := "", sign := "") {
     t := StrReplace(tpl, "{sign}", sign)
     t := (link = "") ? RegExReplace(t, "[ \t]*\{link\}") : StrReplace(t, "{link}", link)
     t := (clip = "") ? RegExReplace(t, "[ \t]*\{clip\}") : StrReplace(t, "{clip}", clip)
+    if IsObject(run) {
+        t := StrReplace(t, "{waves}", RecruitWavesText(run.start))
+        t := StrReplace(t, "{recruit_date}", FormatTime(run.start, "dd.MM.yyyy"))
+        t := StrReplace(t, "{accepted}", run.accepted)
+    }
+    t := StrReplace(t, "{shots}")      ; скріни прикріплюються окремо
     t := ExpandVars(t)
     t := RegExReplace(t, "\R", "`r`n")
 
@@ -342,21 +530,50 @@ PasteHidden(text) {
 ; Кладе текст у буфер з позначками "не зберігати в історію Win+V
 ; і не синхронізувати між пристроями".
 SetClipboardHidden(text) {
-    Loop 10 {                        ; буфер може бути зайнятий іншою програмою
-        if DllCall("OpenClipboard", "Ptr", A_ScriptHwnd)
-            break
-        if (A_Index = 10)
-            return false
-        Sleep(20)
-    }
-    DllCall("EmptyClipboard")
+    if !ClipboardBegin()
+        return false
 
     size := (StrLen(text) + 1) * 2
     hMem := DllCall("GlobalAlloc", "UInt", 0x42, "UPtr", size, "Ptr")
     StrPut(text, DllCall("GlobalLock", "Ptr", hMem, "Ptr"), "UTF-16")
     DllCall("GlobalUnlock", "Ptr", hMem)
     DllCall("SetClipboardData", "UInt", 13, "Ptr", hMem)   ; 13 = CF_UNICODETEXT
+    ClipboardEndHidden()
+    return true
+}
 
+; Кладе в буфер файли — як "Копіювати" у Провіднику (CF_HDROP).
+SetClipboardFiles(files) {
+    if !ClipboardBegin()
+        return false
+    chars := 1                       ; список закінчується ще одним нулем
+    for f in files
+        chars += StrLen(f) + 1
+    hMem := DllCall("GlobalAlloc", "UInt", 0x42, "UPtr", 20 + chars * 2, "Ptr")
+    p := DllCall("GlobalLock", "Ptr", hMem, "Ptr")
+    NumPut("UInt", 20, p)            ; DROPFILES.pFiles — де починається список
+    NumPut("UInt", 1, p, 16)         ; DROPFILES.fWide — UTF-16
+    pos := p + 20
+    for f in files
+        pos += StrPut(f, pos, "UTF-16")
+    DllCall("GlobalUnlock", "Ptr", hMem)
+    DllCall("SetClipboardData", "UInt", 15, "Ptr", hMem)   ; 15 = CF_HDROP
+    ClipboardEndHidden()
+    return true
+}
+
+ClipboardBegin() {
+    Loop 10 {                        ; буфер може бути зайнятий іншою програмою
+        if DllCall("OpenClipboard", "Ptr", A_ScriptHwnd) {
+            DllCall("EmptyClipboard")
+            return true
+        }
+        Sleep(20)
+    }
+    return false
+}
+
+ClipboardEndHidden() {
     for name in ["ExcludeClipboardContentFromMonitorProcessing"
                , "CanIncludeInClipboardHistory"
                , "CanUploadToCloudClipboard"] {
@@ -365,7 +582,6 @@ SetClipboardHidden(text) {
         DllCall("SetClipboardData", "UInt", fmt, "Ptr", h)
     }
     DllCall("CloseClipboard")
-    return true
 }
 
 ; =====================================================================
@@ -410,9 +626,10 @@ BuildHrReportsPage(g) {
     DllCall("uxtheme\SetWindowTheme", "Ptr", eText.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
     ctrls.Push(eText)
     g.SetFont("s9 c777777", "Segoe UI")
-    ctrls.Push(g.Add("Text", "x284 y418 w550 h36",
+    ctrls.Push(g.Add("Text", "x284 y413 w550 h46",
         "{cursor} — курсор · {sign} — підпис · {link} — посилання на повідомлення`n"
-        . "{clip} — буфер · {date} {time} {name} {badge} {rank}... — як у біндах"))
+        . "{clip} — буфер · {date} {time} {name} {badge} {rank}... — як у біндах`n"
+        . "Набір: {waves} — хвилі · {recruit_date} — дата · {accepted} — прийнято · {shots} — скріни"))
     g.SetFont("s10 cAFAFAF", "Segoe UI")
 
     ; --- перегляд ---
@@ -473,10 +690,17 @@ BuildHrReportsPage(g) {
             preview.Value := ""
             return
         }
-        res := ExpandReport(eText.Value, "https://discord.com/channels/…", Trim(eSign.Value) != "" ? eSign.Value : " ")
+        run := 0
+        if NeedsRecruit(eText.Value) {
+            runs := RecentRecruits(1)
+            run := runs.Length ? runs[1] : { start: FormatTime(, "yyyyMMdd") "210000", accepted: 0 }
+        }
+        res := ExpandReport(eText.Value, "https://discord.com/channels/…", Trim(eSign.Value) != "" ? eSign.Value : " ", run)
         t := res.text
         if res.hasCursor
             t := InsertAtGrapheme(t, res.before, "▌")
+        if InStr(eText.Value, "{shots}")
+            t .= "`r`n`r`n[+ скріни набору]"
         preview.Value := StrReplace(t, "`r`n", "`n")
     }
 
